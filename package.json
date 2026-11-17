@@ -1,6 +1,6 @@
 {
   "name": "@runcove/sdk",
-  "version": "0.6.0",
+  "version": "0.5.2",
   "description": "TypeScript SDK for the Cove external REST API (bearer key or Warpgate ticket auth)",
   "license": "Apache-2.0",
   "repository": {
@@ -58,7 +58,6 @@
     "@hey-api/json-schema-ref-parser": {
       "js-yaml": "4.3.2"
     },
-    "@modelcontextprotocol/client": "2.3.0",
-    "cross-spawn": "7.1.0"
+    "@modelcontextprotocol/client": "2.3.0"
   }
 }
