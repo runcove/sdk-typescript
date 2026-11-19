@@ -3260,6 +3260,10 @@ export type SignInSummary = {
      */
     expires_at: string;
     /**
+     * For a `device_link` sign-in, the address its request came from.
+     */
+    from_address?: string | null;
+    /**
      * When it ends whatever happens: 90 days after a CLI sign-in, 30 after
      * an agent's.
      */
@@ -3286,6 +3290,12 @@ export type SignInSummary = {
      * For an agent, `look` or `work`.
      */
     role?: string | null;
+    /**
+     * For a CLI sign-in, how it was made: `browser` (the browser on its own
+     * machine) or `device_link` (a link and a code approved in a browser,
+     * possibly on another machine). Absent for an agent.
+     */
+    via?: string | null;
 };
 
 /**
@@ -6988,6 +6998,10 @@ export type RevokeAllMySignInsErrors = {
      * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
      */
     426: CliTooOldBody;
+    /**
+     * Revoked, but not every ticket could be deleted at the gateway yet: retry.
+     */
+    503: ApiError;
 };
 
 export type RevokeAllMySignInsError = RevokeAllMySignInsErrors[keyof RevokeAllMySignInsErrors];
@@ -7028,6 +7042,10 @@ export type RevokeMySignInErrors = {
      * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
      */
     426: CliTooOldBody;
+    /**
+     * Revoked, but a ticket of it could not be deleted at the gateway yet: retry.
+     */
+    503: ApiError;
 };
 
 export type RevokeMySignInError = RevokeMySignInErrors[keyof RevokeMySignInErrors];
