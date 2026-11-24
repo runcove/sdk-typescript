@@ -3224,6 +3224,17 @@ export type SetTagRequest = {
     value: string;
 };
 
+/**
+ * `PUT /vms/{name}/self-token` request body: switch the VM's own token on
+ * or off.
+ */
+export type SetVmSelfTokenRequest = {
+    /**
+     * `true` to give the VM a token of its own, `false` to take it away.
+     */
+    enabled: boolean;
+};
+
 export type SetVmTeamRequest = {
     team: string;
 };
@@ -4264,6 +4275,30 @@ export type VmProcess = {
  * ordinary `ApiError` envelope. `code` is `invalid_state_transition`.
  */
 export type VmRenameConflictResponse = VmNameTakenBody | ApiError;
+
+/**
+ * `GET` and `PUT /vms/{name}/self-token` response body: where the VM's own
+ * token stands. Never the token itself.
+ */
+export type VmSelfToken = {
+    /**
+     * On a `PUT`: the token reached the VM's guest before the call returned.
+     * `false` also when the VM is not running; it is pushed when it starts.
+     */
+    delivered?: boolean;
+    /**
+     * The owner switched the VM's own token on.
+     */
+    enabled: boolean;
+    /**
+     * When the live token was made, as RFC 3339.
+     */
+    issued_at?: string | null;
+    /**
+     * A token is live now: the VM is up and it was pushed to it.
+     */
+    live: boolean;
+};
 
 /**
  * VM lifecycle state as reported by the Cove REST API and persisted by core.
@@ -11739,6 +11774,106 @@ export type RotateVmSecretResponses = {
 };
 
 export type RotateVmSecretResponse = RotateVmSecretResponses[keyof RotateVmSecretResponses];
+
+export type GetVmSelfTokenData = {
+    body?: never;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/self-token';
+};
+
+export type GetVmSelfTokenErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `vms:read`.
+     */
+    403: ScopeDeniedBody;
+    /**
+     * No such VM, or not visible to the caller.
+     */
+    404: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type GetVmSelfTokenError = GetVmSelfTokenErrors[keyof GetVmSelfTokenErrors];
+
+export type GetVmSelfTokenResponses = {
+    /**
+     * Where the token stands.
+     */
+    200: VmSelfToken;
+};
+
+export type GetVmSelfTokenResponse = GetVmSelfTokenResponses[keyof GetVmSelfTokenResponses];
+
+export type SetVmSelfTokenData = {
+    body: SetVmSelfTokenRequest;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/self-token';
+};
+
+export type SetVmSelfTokenErrors = {
+    /**
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * An agent's sign-in or a VM's own token tried to change it.
+     */
+    403: ApiError;
+    /**
+     * No such VM, or not visible to the caller.
+     */
+    404: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type SetVmSelfTokenError = SetVmSelfTokenErrors[keyof SetVmSelfTokenErrors];
+
+export type SetVmSelfTokenResponses = {
+    /**
+     * Where the token stands now. `delivered` says whether it reached a running guest before this returned.
+     */
+    200: VmSelfToken;
+};
+
+export type SetVmSelfTokenResponse = SetVmSelfTokenResponses[keyof SetVmSelfTokenResponses];
 
 export type StartVmData = {
     body?: never;
