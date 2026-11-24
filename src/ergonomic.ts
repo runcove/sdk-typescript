@@ -147,6 +147,8 @@ export type ApiScope =
   | "admin:checkpoints:write"
   | "admin:quotas:read"
   | "admin:quotas:write"
+  | "admin:trust:read"
+  | "admin:trust:write"
   | "admin:projects:read"
   | "admin:projects:write"
   /**
