@@ -3264,8 +3264,9 @@ export type SignInSummary = {
      */
     from_address?: string | null;
     /**
-     * When it ends whatever happens: 90 days after a CLI sign-in, 30 after
-     * an agent's.
+     * When it ends whatever happens: `app_max_lifetime_days` after a CLI
+     * sign-in (90 by default), `agent_max_lifetime_days` after an agent's
+     * (30 by default).
      */
     hard_expires_at: string;
     /**
