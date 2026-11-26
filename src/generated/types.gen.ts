@@ -3686,10 +3686,11 @@ export type TrustAddRequest = {
      * Events beyond the provider's defaults (GitHub, Forgejo and Gitea:
      * `push`, `workflow_dispatch`, `schedule`, `release`; GitLab: `push`,
      * `web`, `schedule`, `api`) that may sign in under this policy.
+     * `workflow_run` and `pull_request_target` can never be allowed.
      */
     allow_events?: Array<string>;
     /**
-     * Let a plain pull-request event sign in.
+     * Let a plain GitHub pull-request event sign in; other providers' pull requests never do.
      */
     allow_pull_request?: boolean;
     /**
@@ -3775,11 +3776,11 @@ export type TrustCheckView = {
  */
 export type TrustPolicyView = {
     /**
-     * Events beyond the provider's defaults that may sign in.
+     * Events beyond the provider's defaults that may sign in; `workflow_run` never does.
      */
     allow_events?: Array<string>;
     /**
-     * A plain pull-request event may sign in (`pull_request_target` never).
+     * A plain GitHub pull-request event may sign in; other providers' pull requests never do.
      */
     allow_pull_request: boolean;
     created_at: string;
