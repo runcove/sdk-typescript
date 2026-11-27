@@ -6,6 +6,7 @@ import type {
   HealthResponse,
   ProfileSummary,
   Session,
+  SignInSummary,
   SshKey,
   WhoamiResponse,
 } from "../types.js";
@@ -112,6 +113,16 @@ export class MetaResource {
    */
   sessions(overrides: RequestOverrides = {}): Promise<Session[]> {
     return this.http.request<Session[]>("GET", apiPath`/api/me/sessions`, overrides);
+  }
+
+  /**
+   * The caller's live sign-ins, newest first: their own CLI on each machine
+   * and each agent they approved. No scope beyond a valid bearer token. A
+   * team key, a service key or an agent's sign-in gets 404. Revoking one is
+   * not served on the bearer listener.
+   */
+  signIns(overrides: RequestOverrides = {}): Promise<SignInSummary[]> {
+    return this.http.request<SignInSummary[]>("GET", apiPath`/api/me/signins`, overrides);
   }
 
   /** CLI ticket status for the caller. No scope beyond a valid bearer token. */
