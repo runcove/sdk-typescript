@@ -2335,7 +2335,14 @@ export type OffboardWarpgateRoleOutcome = 'deleted' | 'not_found' | 'failed' | '
  */
 export type OffboardWarpgateUser = {
     /**
-     * Why finding or deleting the user failed, when `outcome` is `failed`.
+     * Why finding or deleting the user failed, or why another spelling of
+     * the name was left alone, when `outcome` is `failed`. A Warpgate user
+     * whose name differs only in letter case may belong to another Cove
+     * user, or that could not be checked: it is then left untouched, and the
+     * run stays failed on every re-run while that holds. When the note says
+     * "their Warpgate user <id> was deleted" (a dry run: "would be
+     * deleted"), the user itself was deleted (or would be) and `failed` is
+     * only about the other spelling.
      */
     error?: string | null;
     /**
