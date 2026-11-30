@@ -2359,6 +2359,7 @@ export type OffboardWarpgateUser = {
     id?: string | null;
     other_spelling?: null | OffboardOtherSpelling;
     outcome: OffboardWarpgateUserOutcome;
+    own_outcome?: null | OffboardWarpgateUserOutcome;
 };
 
 /**
