@@ -1943,6 +1943,14 @@ export type OffboardMintedKey = {
 };
 
 /**
+ * Why a Warpgate user of another spelling of the name was left alone, on a
+ * failed [`OffboardWarpgateUser`]. Clients decide from this, never from the
+ * text of `error`. The server sends only `held` or `unchecked`; `unknown` is
+ * how a client reads a value newer than itself.
+ */
+export type OffboardOtherSpelling = 'held' | 'unchecked' | 'unknown';
+
+/**
  * A port invite the person made on a VM that is not theirs.
  */
 export type OffboardPortInvite = {
@@ -2349,6 +2357,7 @@ export type OffboardWarpgateUser = {
      * Warpgate's id of the user, when Warpgate has one for them.
      */
     id?: string | null;
+    other_spelling?: null | OffboardOtherSpelling;
     outcome: OffboardWarpgateUserOutcome;
 };
 
