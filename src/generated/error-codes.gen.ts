@@ -65,6 +65,7 @@ export const ERROR_CODES = [
   "file_path_denied",
   "file_too_large",
   "guest_disk_full",
+  "upload_stalled",
   "client_address_denied",
   "origin_not_trusted",
 ] as const satisfies readonly ErrorCode[];
