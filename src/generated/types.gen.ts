@@ -4180,7 +4180,7 @@ export type WebhookCreateInput = {
     description?: string | null;
     /**
      * Event kind strings to subscribe to. `"server"` scope is scanned for
-     * exact-match strings (e.g. `"vm.stopped"`); the audit-log-only kinds
+     * exact-match strings (e.g. `"vm.stopped"`); the administrator-only kinds
      * (`keys.*` and `warpgate.statement_pin`) are rejected.
      */
     events: Array<string>;
@@ -4285,7 +4285,7 @@ export type WebhookSubscription = {
     disabled_reason?: string | null;
     /**
      * Sorted event-kind strings the subscription matches (exact-match
-     * dispatch, e.g. `"vm.stopped"`). The audit-log-only kinds (`keys.*` and
+     * dispatch, e.g. `"vm.stopped"`). The administrator-only kinds (`keys.*` and
      * `warpgate.statement_pin`) are rejected at creation.
      */
     events: Array<string>;
@@ -11906,7 +11906,7 @@ export type CreateWebhookErrors = {
      */
     404: ApiError;
     /**
-     * Validation failure: bad URL, bad event kind, or an audit-log-only event kind (`keys.*` or `warpgate.statement_pin`).
+     * Validation failure: bad URL, bad event kind, or an administrator-only event kind (`keys.*` or `warpgate.statement_pin`).
      */
     422: ApiError;
     /**
