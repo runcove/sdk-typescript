@@ -102,59 +102,6 @@ test("teams.deleteMember deletes /api/teams/{name}/members/{username}", async ()
   assert.deepEqual(out, reply);
 });
 
-test("teams.vms reads /api/teams/{name}/vms with the filters and returns the page", async () => {
-  const reply = {
-    team: "a b",
-    quota: {
-      team_id: "t-1",
-      team_name: "a b",
-      vcpus: { current: 2, max: 8 },
-      ram_mb: { current: 2048, max: 16384 },
-      vm_count: { current: 1, max: 4 },
-      disk_gb: { current: 20, max: 100 },
-    },
-    vms: [
-      {
-        name: "box",
-        owner: "team:a b",
-        team: "a b",
-        state: "running",
-        image: "ubuntu",
-        tags: { env: "dev" },
-      },
-    ],
-    next_cursor: "c2",
-  };
-  const { calls, impl } = fakeFetch(json(reply));
-  const out = await makeClient(impl).teams.vms("a b", {
-    state: "running",
-    tag: ["env=dev", "k=v"],
-    limit: 10,
-    cursor: "c1",
-  });
-  assert.equal(calls[0].init.method, "GET");
-  const url = new URL(calls[0].url);
-  assert.equal(url.pathname, "/api/teams/a%20b/vms");
-  assert.equal(calls[0].init.body, undefined);
-  assert.deepEqual([...url.searchParams].sort(), [
-    ["cursor", "c1"],
-    ["limit", "10"],
-    ["state", "running"],
-    ["tag", "env=dev"],
-    ["tag", "k=v"],
-  ]);
-  assert.deepEqual(out, reply);
-});
-
-test("teams.vms sends no query without filters, and one tag given as a string", async () => {
-  const { calls, impl } = fakeFetch(json({}));
-  const client = makeClient(impl);
-  await client.teams.vms("eng");
-  assert.equal(new URL(calls[0].url).search, "");
-  await client.teams.vms("eng", { tag: "env=dev" });
-  assert.deepEqual([...new URL(calls[1].url).searchParams], [["tag", "env=dev"]]);
-});
-
 // ---------------------------------------------------------------------------
 // Users and the contract
 // ---------------------------------------------------------------------------
@@ -165,15 +112,6 @@ test("meta.users reads /api/users and returns the usernames", async () => {
   assert.equal(calls[0].init.method, "GET");
   assert.equal(pathOf(calls[0]), "/api/users");
   assert.deepEqual(out, ["alice", "bob"]);
-});
-
-test("meta.signIns reads /api/me/signins and returns the sign-ins", async () => {
-  const rows = [{ id: "si_1", kind: "cli", via: "device_link" }];
-  const { calls, impl } = fakeFetch(json(rows));
-  const out = await makeClient(impl).meta.signIns();
-  assert.equal(calls[0].init.method, "GET");
-  assert.equal(pathOf(calls[0]), "/api/me/signins");
-  assert.deepEqual(out, rows);
 });
 
 test("meta.meConnectedApps reads /api/me/connected-apps and returns the apps", async () => {

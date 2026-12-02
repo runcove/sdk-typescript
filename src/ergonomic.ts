@@ -31,7 +31,6 @@ import type {
   ListAnyCheckpointsData,
   ListApiKeysData,
   ListAuditData,
-  ListTeamVmsData,
   ListVmCheckpointsData,
   ListVmEventsData,
   ListVmProcessesData,
@@ -148,8 +147,6 @@ export type ApiScope =
   | "admin:checkpoints:write"
   | "admin:quotas:read"
   | "admin:quotas:write"
-  | "admin:trust:read"
-  | "admin:trust:write"
   | "admin:projects:read"
   | "admin:projects:write"
   /**
@@ -351,16 +348,6 @@ export type ListApiKeysParams = NonNullable<ListApiKeysData["query"]>;
  * refuses any query key other than `state`, `tag`, `limit` and `cursor`.
  */
 export type ListVmsParams = Omit<NonNullable<ListVmsData["query"]>, "tag" | "state"> & {
-  state?: VmState;
-  tag?: string | string[];
-};
-
-/**
- * Query of `client.teams.vms`: the filters of {@link ListVmsParams}, applied to
- * the team's VMs. `state` is a `VmState`; `tag` is `key=value`, or an array of
- * them (AND semantics).
- */
-export type ListTeamVmsParams = Omit<NonNullable<ListTeamVmsData["query"]>, "tag" | "state"> & {
   state?: VmState;
   tag?: string | string[];
 };
