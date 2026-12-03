@@ -22,12 +22,6 @@ import { fileURLToPath } from "node:url";
 const PENDING_OTHER_LANE = new Map([
   ["putTeamAdmin", "the shell and CLI `team admin add|rm` shipped without it; a method, types and tests are a pull request of their own"],
   ["deleteTeamAdmin", "the shell and CLI `team admin add|rm` shipped without it; a method, types and tests are a pull request of their own"],
-  ["deleteTrustPolicy", "served on the bearer listener but not yet wrapped by the SDK; each needs a method, types and tests, which is a pull request of its own"],
-  ["getVmSelfToken", "served on the bearer listener but not yet wrapped by the SDK; each needs a method, types and tests, which is a pull request of its own"],
-  ["listTrustPolicies", "served on the bearer listener but not yet wrapped by the SDK; each needs a method, types and tests, which is a pull request of its own"],
-  ["putTrustPolicy", "served on the bearer listener but not yet wrapped by the SDK; each needs a method, types and tests, which is a pull request of its own"],
-  ["setVmSelfToken", "served on the bearer listener but not yet wrapped by the SDK; each needs a method, types and tests, which is a pull request of its own"],
-  ["testTrustPolicy", "served on the bearer listener but not yet wrapped by the SDK; each needs a method, types and tests, which is a pull request of its own"],
 ]);
 
 // ---------------------------------------------------------------------------

@@ -1943,14 +1943,6 @@ export type OffboardMintedKey = {
 };
 
 /**
- * Why a Warpgate user of another spelling of the name was left alone, on a
- * failed [`OffboardWarpgateUser`]. Clients decide from this, never from the
- * text of `error`. The server sends only `held` or `unchecked`; `unknown` is
- * how a client reads a value newer than itself.
- */
-export type OffboardOtherSpelling = 'held' | 'unchecked' | 'unknown';
-
-/**
  * A port invite the person made on a VM that is not theirs.
  */
 export type OffboardPortInvite = {
@@ -2343,23 +2335,14 @@ export type OffboardWarpgateRoleOutcome = 'deleted' | 'not_found' | 'failed' | '
  */
 export type OffboardWarpgateUser = {
     /**
-     * Why finding or deleting the user failed, or why another spelling of
-     * the name was left alone, when `outcome` is `failed`. A Warpgate user
-     * whose name differs only in letter case may belong to another Cove
-     * user, or that could not be checked: it is then left untouched, and the
-     * run stays failed on every re-run while that holds. When the note says
-     * "their Warpgate user <id> was deleted" (a dry run: "would be
-     * deleted"), the user itself was deleted (or would be) and `failed` is
-     * only about the other spelling.
+     * Why finding or deleting the user failed, when `outcome` is `failed`.
      */
     error?: string | null;
     /**
      * Warpgate's id of the user, when Warpgate has one for them.
      */
     id?: string | null;
-    other_spelling?: null | OffboardOtherSpelling;
     outcome: OffboardWarpgateUserOutcome;
-    own_outcome?: null | OffboardWarpgateUserOutcome;
 };
 
 /**
@@ -3241,17 +3224,6 @@ export type SetTagRequest = {
     value: string;
 };
 
-/**
- * `PUT /vms/{name}/self-token` request body: switch the VM's own token on
- * or off.
- */
-export type SetVmSelfTokenRequest = {
-    /**
-     * `true` to give the VM a token of its own, `false` to take it away.
-     */
-    enabled: boolean;
-};
-
 export type SetVmTeamRequest = {
     team: string;
 };
@@ -3329,70 +3301,6 @@ export type SharedVmSummary = {
      */
     owner: string;
     state: VmState;
-};
-
-/**
- * `GET /api/me/signins` item: one of the caller's live sign-ins, a cove CLI
- * on a machine or an agent they approved.
- */
-export type SignInSummary = {
-    /**
-     * For an agent, its name as it claimed it.
-     */
-    agent?: string | null;
-    created_at: string;
-    /**
-     * When it ends if it is not used again (renewed by use).
-     */
-    expires_at: string;
-    /**
-     * For a `device_link` sign-in, the address its request came from.
-     */
-    from_address?: string | null;
-    /**
-     * When it ends whatever happens: `app_max_lifetime_days` after a CLI
-     * sign-in (90 by default), `agent_max_lifetime_days` after an agent's
-     * (30 by default).
-     */
-    hard_expires_at: string;
-    /**
-     * The sign-in's id (`app_…`): what `DELETE /api/me/signins/{id}`
-     * takes, and the audit log's `actor_key_id` for what it does.
-     */
-    id: string;
-    /**
-     * `cli` (the person's own cove CLI) or `agent`.
-     */
-    kind: string;
-    last_used_at?: string | null;
-    /**
-     * For an agent, `created` (only VMs it creates) or `all`.
-     */
-    limit?: string | null;
-    /**
-     * The machine it signed in from, as it claimed it.
-     */
-    machine?: string | null;
-    /**
-     * For an agent, `look` or `work`.
-     */
-    role?: string | null;
-    /**
-     * For a CLI sign-in, how it was made: `browser` (the browser on its own
-     * machine) or `device_link` (a link and a code approved in a browser,
-     * possibly on another machine). Absent for an agent.
-     */
-    via?: string | null;
-};
-
-/**
- * `POST /api/me/signins/revoke-all` reply.
- */
-export type SignOutEverywhereResult = {
-    /**
-     * How many sign-ins were revoked.
-     */
-    revoked: number;
 };
 
 /**
@@ -3704,202 +3612,6 @@ export type TransferProgress = {
      * `Content-Length` has none).
      */
     total?: number | null;
-};
-
-/**
- * `PUT /api/admin/trust/{name}` request body.
- */
-export type TrustAddRequest = {
-    /**
-     * Events beyond the provider's defaults (GitHub, Forgejo and Gitea:
-     * `push`, `workflow_dispatch`, `schedule`, `release`; GitLab: `push`,
-     * `web`, `schedule`, `api`) that may sign in under this policy.
-     * `workflow_run` and `pull_request_target` can never be allowed.
-     */
-    allow_events?: Array<string>;
-    /**
-     * Let a plain GitHub pull-request event sign in; other providers' pull requests never do.
-     */
-    allow_pull_request?: boolean;
-    /**
-     * Allow a trailing `*` in a ref.
-     */
-    allow_wildcards?: boolean;
-    environment?: string | null;
-    /**
-     * The provider's issuer address. Left out, GitHub and GitLab.com use
-     * their own; every other provider needs it.
-     */
-    issuer?: string | null;
-    /**
-     * `created` (the default) or `all`.
-     */
-    limit?: string | null;
-    owner_id?: string | null;
-    /**
-     * Trust every ref the provider reports as protected.
-     */
-    protected_refs?: boolean;
-    /**
-     * `github`, `forgejo`, `gitea` or `gitlab`.
-     */
-    provider: string;
-    /**
-     * Exact refs (`refs/heads/main`).
-     */
-    refs?: Array<string>;
-    /**
-     * Replace the policy of this name, if there is one.
-     */
-    replace?: boolean;
-    /**
-     * `owner/name`: looked up through the provider's public API for the
-     * ids. Either this or both ids.
-     */
-    repo?: string | null;
-    repo_id?: string | null;
-    /**
-     * `look` or `work`.
-     */
-    role: string;
-    /**
-     * The owning service identity, `svc:<name>`.
-     */
-    service: string;
-    /**
-     * Lifetime of a sign-in, seconds: 900 to 3600 (default 1800).
-     */
-    ttl_secs?: number | null;
-    workflow?: string | null;
-};
-
-/**
- * What `PUT /api/admin/trust/{name}` answers.
- */
-export type TrustAddResponse = {
-    /**
-     * CI sign-ins that ended with the replaced policy.
-     */
-    ended_sign_ins: number;
-    policy: TrustPolicyView;
-    replaced?: null | TrustPolicyView;
-};
-
-/**
- * One check of `cove trust test`.
- */
-export type TrustCheckView = {
-    detail: string;
-    /**
-     * A stable code: `signature`, `audience`, `ref`, ….
-     */
-    name: string;
-    ok: boolean;
-};
-
-/**
- * A CI trust policy: which CI jobs may sign in, as which service identity,
- * and with what. `GET /api/admin/trust` item and the policy in the other
- * answers.
- */
-export type TrustPolicyView = {
-    /**
-     * Events beyond the provider's defaults that may sign in; `workflow_run` never does.
-     */
-    allow_events?: Array<string>;
-    /**
-     * A plain GitHub pull-request event may sign in; other providers' pull requests never do.
-     */
-    allow_pull_request: boolean;
-    created_at: string;
-    created_by: string;
-    environment?: string | null;
-    /**
-     * The `iss` the provider's job tokens carry; an exact match.
-     */
-    issuer: string;
-    /**
-     * `created` (only VMs the job creates) or `all` (every VM the service
-     * identity owns).
-     */
-    limit: string;
-    name: string;
-    /**
-     * The repository owner's immutable id at the provider.
-     */
-    owner_id: string;
-    /**
-     * Any ref the provider reports as protected is trusted too.
-     */
-    protected_refs: boolean;
-    /**
-     * `github`, `forgejo`, `gitea` or `gitlab`.
-     */
-    provider: string;
-    /**
-     * The refs a job may run on, exact (a trailing `*` only with
-     * `wildcards`).
-     */
-    refs: Array<string>;
-    /**
-     * The repository's immutable id at the provider. Matched against the
-     * token; the name is not.
-     */
-    repo_id: string;
-    /**
-     * The repository's name when the policy was written. Shown, never matched.
-     */
-    repo_name: string;
-    /**
-     * `look` or `work`.
-     */
-    role: string;
-    /**
-     * The service identity (`svc:<name>`) that owns what the job creates.
-     */
-    service: string;
-    /**
-     * How long a sign-in made under this policy lasts, seconds.
-     */
-    ttl_secs: number;
-    wildcards: boolean;
-    /**
-     * The workflow that must have run, as the token names it.
-     */
-    workflow?: string | null;
-};
-
-/**
- * What `DELETE /api/admin/trust/{name}` answers.
- */
-export type TrustRemoveResponse = {
-    /**
-     * CI sign-ins that ended with the policy.
-     */
-    ended_sign_ins: number;
-    policy: TrustPolicyView;
-};
-
-/**
- * `POST /api/admin/trust/{name}/test` request body.
- */
-export type TrustTestRequest = {
-    /**
-     * A job's identity token, as the job would present it.
-     */
-    token: string;
-};
-
-/**
- * What `POST /api/admin/trust/{name}/test` answers.
- */
-export type TrustTestResponse = {
-    checks: Array<TrustCheckView>;
-    /**
-     * Every check passed: the token would be exchanged, once.
-     */
-    matched: boolean;
-    policy: string;
 };
 
 export type TryReserveBody = {
@@ -4294,30 +4006,6 @@ export type VmProcess = {
 export type VmRenameConflictResponse = VmNameTakenBody | ApiError;
 
 /**
- * `GET` and `PUT /vms/{name}/self-token` response body: where the VM's own
- * token stands. Never the token itself.
- */
-export type VmSelfToken = {
-    /**
-     * On a `PUT`: the token reached the VM's guest before the call returned.
-     * `false` also when the VM is not running; it is pushed when it starts.
-     */
-    delivered?: boolean;
-    /**
-     * The owner switched the VM's own token on.
-     */
-    enabled: boolean;
-    /**
-     * When the live token was made, as RFC 3339.
-     */
-    issued_at?: string | null;
-    /**
-     * A token is live now: the VM is up and it was pushed to it.
-     */
-    live: boolean;
-};
-
-/**
  * VM lifecycle state as reported by the Cove REST API and persisted by core.
  *
  * Serializes to lowercase JSON strings (`"running"`, `"hibernated"`, …). The
@@ -4492,8 +4180,7 @@ export type WebhookCreateInput = {
     description?: string | null;
     /**
      * Event kind strings to subscribe to. `"server"` scope is scanned for
-     * exact-match strings (e.g. `"vm.stopped"`); the kinds never sent to a webhook
-     * (`keys.*`, `warpgate.statement_pin` and `warpgate.session_statement`) are rejected.
+     * exact-match strings (e.g. `"vm.stopped"`); `keys.*` kinds are rejected.
      */
     events: Array<string>;
     /**
@@ -4597,8 +4284,7 @@ export type WebhookSubscription = {
     disabled_reason?: string | null;
     /**
      * Sorted event-kind strings the subscription matches (exact-match
-     * dispatch, e.g. `"vm.stopped"`). The kinds never sent to a webhook (`keys.*` and
-     * `warpgate.statement_pin` and `warpgate.session_statement`) are rejected at creation.
+     * dispatch, e.g. `"vm.stopped"`). `keys.*` kinds are rejected at creation.
      */
     events: Array<string>;
     /**
@@ -5471,223 +5157,6 @@ export type UpdateTeamQuotaOverrideResponses = {
 };
 
 export type UpdateTeamQuotaOverrideResponse = UpdateTeamQuotaOverrideResponses[keyof UpdateTeamQuotaOverrideResponses];
-
-export type ListTrustPoliciesData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/admin/trust';
-};
-
-export type ListTrustPoliciesErrors = {
-    /**
-     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
-     */
-    401: ApiError;
-    /**
-     * Caller is not an administrator. Two producers answer this status and both send the same `ApiError` shape: the operation's own gate answers `{code: "admin_required"}`; the bearer listener's authorization layer answers `{code: "scope_denied", required}` before the operation runs — see this document's top-level error conventions.
-     */
-    403: ApiError;
-    /**
-     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
-     *
-     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
-     */
-    426: CliTooOldBody;
-    /**
-     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
-     */
-    429: ApiError;
-};
-
-export type ListTrustPoliciesError = ListTrustPoliciesErrors[keyof ListTrustPoliciesErrors];
-
-export type ListTrustPoliciesResponses = {
-    /**
-     * Every policy, by name.
-     */
-    200: Array<TrustPolicyView>;
-};
-
-export type ListTrustPoliciesResponse = ListTrustPoliciesResponses[keyof ListTrustPoliciesResponses];
-
-export type DeleteTrustPolicyData = {
-    body?: never;
-    path: {
-        /**
-         * The policy's name.
-         */
-        name: string;
-    };
-    query?: never;
-    url: '/api/admin/trust/{name}';
-};
-
-export type DeleteTrustPolicyErrors = {
-    /**
-     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
-     *
-     * This operation is **sudo-gated**: on the daemon socket and the bastion-fronted listener it also answers 401 `sudo_required` when the caller's interactive login is older than the re-auth window, with `reauth_window_secs` on the body and `WWW-Authenticate: cove-reauth realm="sudo"` on the response. The two answer with different bodies, so the schema is a union of both. Bearer-key callers on the external listener are exempt from the gate and never see the second shape.
-     */
-    401: SensitiveOpUnauthorizedResponse;
-    /**
-     * Caller is not an administrator. Two producers answer this status and both send the same `ApiError` shape: the operation's own gate answers `{code: "admin_required"}`; the bearer listener's authorization layer answers `{code: "scope_denied", required}` before the operation runs — see this document's top-level error conventions.
-     */
-    403: ApiError;
-    /**
-     * No policy has that name.
-     */
-    404: ApiError;
-    /**
-     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
-     *
-     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
-     */
-    426: CliTooOldBody;
-    /**
-     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
-     */
-    429: ApiError;
-};
-
-export type DeleteTrustPolicyError = DeleteTrustPolicyErrors[keyof DeleteTrustPolicyErrors];
-
-export type DeleteTrustPolicyResponses = {
-    /**
-     * The policy that was removed, and how many sign-ins ended with it.
-     */
-    200: TrustRemoveResponse;
-};
-
-export type DeleteTrustPolicyResponse = DeleteTrustPolicyResponses[keyof DeleteTrustPolicyResponses];
-
-export type PutTrustPolicyData = {
-    /**
-     * The policy: provider and issuer, the repository, its refs, the owning service identity, role, limit and lifetime.
-     */
-    body: TrustAddRequest;
-    path: {
-        /**
-         * The policy's name: 1 to 64 lowercase letters, digits, `-` or `_`.
-         */
-        name: string;
-    };
-    query?: never;
-    url: '/api/admin/trust/{name}';
-};
-
-export type PutTrustPolicyErrors = {
-    /**
-     * `{code: "validation_failed"}`: the body is not a JSON object of this shape, or the provider, role or limit names none of the values it may; `field` names the one at fault. Nothing was stored.
-     *
-     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
-     */
-    400: ApiError;
-    /**
-     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
-     *
-     * This operation is **sudo-gated**: on the daemon socket and the bastion-fronted listener it also answers 401 `sudo_required` when the caller's interactive login is older than the re-auth window, with `reauth_window_secs` on the body and `WWW-Authenticate: cove-reauth realm="sudo"` on the response. The two answer with different bodies, so the schema is a union of both. Bearer-key callers on the external listener are exempt from the gate and never see the second shape.
-     */
-    401: SensitiveOpUnauthorizedResponse;
-    /**
-     * Caller is not an administrator. Two producers answer this status and both send the same `ApiError` shape: the operation's own gate answers `{code: "admin_required"}`; the bearer listener's authorization layer answers `{code: "scope_denied", required}` before the operation runs — see this document's top-level error conventions.
-     */
-    403: ApiError;
-    /**
-     * `{code: "validation_failed"}`: the policy is not valid, the name is taken and `replace` is not set, the repository could not be looked up, or the service identity does not exist. Nothing was stored.
-     */
-    422: ApiError;
-    /**
-     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
-     *
-     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
-     */
-    426: CliTooOldBody;
-    /**
-     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
-     */
-    429: ApiError;
-    /**
-     * CI sign-in is not served on this server (`[signin]` is off or has no issuer).
-     */
-    503: ApiError;
-};
-
-export type PutTrustPolicyError = PutTrustPolicyErrors[keyof PutTrustPolicyErrors];
-
-export type PutTrustPolicyResponses = {
-    /**
-     * The policy replaced the one of its name.
-     */
-    200: TrustAddResponse;
-    /**
-     * The policy was added.
-     */
-    201: TrustAddResponse;
-};
-
-export type PutTrustPolicyResponse = PutTrustPolicyResponses[keyof PutTrustPolicyResponses];
-
-export type TestTrustPolicyData = {
-    /**
-     * A job's identity token.
-     */
-    body: TrustTestRequest;
-    path: {
-        /**
-         * The policy's name.
-         */
-        name: string;
-    };
-    query?: never;
-    url: '/api/admin/trust/{name}/test';
-};
-
-export type TestTrustPolicyErrors = {
-    /**
-     * `{code: "validation_failed"}`: the body is not a JSON object with a `token`.
-     *
-     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
-     */
-    400: ApiError;
-    /**
-     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
-     */
-    401: ApiError;
-    /**
-     * Caller is not an administrator. Two producers answer this status and both send the same `ApiError` shape: the operation's own gate answers `{code: "admin_required"}`; the bearer listener's authorization layer answers `{code: "scope_denied", required}` before the operation runs — see this document's top-level error conventions.
-     */
-    403: ApiError;
-    /**
-     * No policy has that name.
-     */
-    404: ApiError;
-    /**
-     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
-     *
-     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
-     */
-    426: CliTooOldBody;
-    /**
-     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
-     */
-    429: ApiError;
-    /**
-     * CI sign-in is not served on this server.
-     */
-    503: ApiError;
-};
-
-export type TestTrustPolicyError = TestTrustPolicyErrors[keyof TestTrustPolicyErrors];
-
-export type TestTrustPolicyResponses = {
-    /**
-     * The verdicts; `matched` is true when every check passed.
-     */
-    200: TrustTestResponse;
-};
-
-export type TestTrustPolicyResponse = TestTrustPolicyResponses[keyof TestTrustPolicyResponses];
 
 export type UpdateVmAgentsData = {
     /**
@@ -7534,128 +7003,6 @@ export type RevokeSessionResponses = {
 };
 
 export type RevokeSessionResponse = RevokeSessionResponses[keyof RevokeSessionResponses];
-
-export type ListMySignInsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/me/signins';
-};
-
-export type ListMySignInsErrors = {
-    /**
-     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
-     */
-    401: ApiError;
-    /**
-     * Not a person's credential.
-     */
-    404: ApiError;
-    /**
-     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
-     *
-     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
-     */
-    426: CliTooOldBody;
-    /**
-     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
-     */
-    429: ApiError;
-};
-
-export type ListMySignInsError = ListMySignInsErrors[keyof ListMySignInsErrors];
-
-export type ListMySignInsResponses = {
-    /**
-     * Sign-ins.
-     */
-    200: Array<SignInSummary>;
-};
-
-export type ListMySignInsResponse = ListMySignInsResponses[keyof ListMySignInsResponses];
-
-export type RevokeAllMySignInsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/me/signins/revoke-all';
-};
-
-export type RevokeAllMySignInsErrors = {
-    /**
-     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
-     */
-    401: ApiError;
-    /**
-     * Not a person's credential.
-     */
-    404: ApiError;
-    /**
-     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
-     *
-     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
-     */
-    426: CliTooOldBody;
-    /**
-     * Revoked, but not every ticket could be deleted at the gateway yet: retry.
-     */
-    503: ApiError;
-};
-
-export type RevokeAllMySignInsError = RevokeAllMySignInsErrors[keyof RevokeAllMySignInsErrors];
-
-export type RevokeAllMySignInsResponses = {
-    /**
-     * Signed out.
-     */
-    200: SignOutEverywhereResult;
-};
-
-export type RevokeAllMySignInsResponse = RevokeAllMySignInsResponses[keyof RevokeAllMySignInsResponses];
-
-export type RevokeMySignInData = {
-    body?: never;
-    path: {
-        /**
-         * Sign-in id (`app_…`).
-         */
-        id: string;
-    };
-    query?: never;
-    url: '/api/me/signins/{id}';
-};
-
-export type RevokeMySignInErrors = {
-    /**
-     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
-     */
-    401: ApiError;
-    /**
-     * No such sign-in (or not the caller's).
-     */
-    404: ApiError;
-    /**
-     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
-     *
-     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
-     */
-    426: CliTooOldBody;
-    /**
-     * Revoked, but a ticket of it could not be deleted at the gateway yet: retry.
-     */
-    503: ApiError;
-};
-
-export type RevokeMySignInError = RevokeMySignInErrors[keyof RevokeMySignInErrors];
-
-export type RevokeMySignInResponses = {
-    /**
-     * Revoked.
-     */
-    204: void;
-};
-
-export type RevokeMySignInResponse = RevokeMySignInResponses[keyof RevokeMySignInResponses];
 
 export type GetOpenapiDocumentData = {
     body?: never;
@@ -11794,106 +11141,6 @@ export type RotateVmSecretResponses = {
 
 export type RotateVmSecretResponse = RotateVmSecretResponses[keyof RotateVmSecretResponses];
 
-export type GetVmSelfTokenData = {
-    body?: never;
-    path: {
-        /**
-         * VM name.
-         */
-        name: string;
-    };
-    query?: never;
-    url: '/api/vms/{name}/self-token';
-};
-
-export type GetVmSelfTokenErrors = {
-    /**
-     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
-     */
-    401: ApiError;
-    /**
-     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `vms:read`.
-     */
-    403: ScopeDeniedBody;
-    /**
-     * No such VM, or not visible to the caller.
-     */
-    404: ApiError;
-    /**
-     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
-     *
-     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
-     */
-    426: CliTooOldBody;
-    /**
-     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
-     */
-    429: ApiError;
-};
-
-export type GetVmSelfTokenError = GetVmSelfTokenErrors[keyof GetVmSelfTokenErrors];
-
-export type GetVmSelfTokenResponses = {
-    /**
-     * Where the token stands.
-     */
-    200: VmSelfToken;
-};
-
-export type GetVmSelfTokenResponse = GetVmSelfTokenResponses[keyof GetVmSelfTokenResponses];
-
-export type SetVmSelfTokenData = {
-    body: SetVmSelfTokenRequest;
-    path: {
-        /**
-         * VM name.
-         */
-        name: string;
-    };
-    query?: never;
-    url: '/api/vms/{name}/self-token';
-};
-
-export type SetVmSelfTokenErrors = {
-    /**
-     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
-     */
-    400: ApiError;
-    /**
-     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
-     */
-    401: ApiError;
-    /**
-     * An agent's sign-in or a VM's own token tried to change it.
-     */
-    403: ApiError;
-    /**
-     * No such VM, or not visible to the caller.
-     */
-    404: ApiError;
-    /**
-     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
-     *
-     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
-     */
-    426: CliTooOldBody;
-    /**
-     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
-     */
-    429: ApiError;
-};
-
-export type SetVmSelfTokenError = SetVmSelfTokenErrors[keyof SetVmSelfTokenErrors];
-
-export type SetVmSelfTokenResponses = {
-    /**
-     * Where the token stands now. `delivered` says whether it reached a running guest before this returned.
-     */
-    200: VmSelfToken;
-};
-
-export type SetVmSelfTokenResponse = SetVmSelfTokenResponses[keyof SetVmSelfTokenResponses];
-
 export type StartVmData = {
     body?: never;
     path: {
@@ -12657,7 +11904,7 @@ export type CreateWebhookErrors = {
      */
     404: ApiError;
     /**
-     * Validation failure: bad URL, bad event kind, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin` or `warpgate.session_statement`).
+     * Validation failure: bad URL, bad event kind, or a `keys.*` event kind.
      */
     422: ApiError;
     /**
@@ -12827,7 +12074,7 @@ export type UpdateWebhookErrors = {
      */
     404: ApiError;
     /**
-     * Validation failure: bad URL, bad event kind, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin` or `warpgate.session_statement`).
+     * Validation failure (bad URL or bad event kind).
      */
     422: ApiError;
     /**
