@@ -831,8 +831,6 @@ does not call them:
 - `updateSshKey` — not served on the bearer listener.
 - `deleteSshKey` — not served on the bearer listener.
 - `revokeMyConnectedApp` — not served on the bearer listener.
-- `revokeMySignIn` — not served on the bearer listener.
-- `revokeAllMySignIns` — not served on the bearer listener.
 - `revokeSession` — not served on the bearer listener.
 - `setVmPrimaryPort` — not served on the bearer listener.
 - `updateImage` — not served on the bearer listener.
@@ -870,7 +868,7 @@ scope (`client.admin`, e.g. `admin:vms:read`, `admin:fleet:write`). A key
 holding the bare `admin` scope also satisfies any `admin:*` sub-scope. Admin
 scopes count only on a key minted with `--admin` (`admin_key: true`).
 `meta.health`, `meta.version`, `meta.openapi` are anonymous; `meta.whoami`, `meta.me`,
-`meta.meKeys`, `meta.meConnectedApps`, `meta.sessions`, `meta.signIns`, `meta.cliStatus` require
+`meta.meKeys`, `meta.meConnectedApps`, `meta.sessions`, `meta.cliStatus` require
 only a valid bearer token (no specific scope).
 
 ### What this credential may do: `meta.me()` and `hasScope`
