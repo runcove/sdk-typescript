@@ -97,6 +97,7 @@ export type {
   OffboardConnectedApp,
   OffboardLeftBehind,
   OffboardMintedKey,
+  OffboardOtherSpelling,
   OffboardPortInvite,
   OffboardSecret,
   OffboardServiceKey,

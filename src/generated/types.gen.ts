@@ -1943,6 +1943,14 @@ export type OffboardMintedKey = {
 };
 
 /**
+ * Why a Warpgate user of another spelling of the name was left alone, on a
+ * failed [`OffboardWarpgateUser`]. Clients decide from this, never from the
+ * text of `error`. The server sends only `held` or `unchecked`; `unknown` is
+ * how a client reads a value newer than itself.
+ */
+export type OffboardOtherSpelling = 'held' | 'unchecked' | 'unknown';
+
+/**
  * A port invite the person made on a VM that is not theirs.
  */
 export type OffboardPortInvite = {
@@ -2335,14 +2343,23 @@ export type OffboardWarpgateRoleOutcome = 'deleted' | 'not_found' | 'failed' | '
  */
 export type OffboardWarpgateUser = {
     /**
-     * Why finding or deleting the user failed, when `outcome` is `failed`.
+     * Why finding or deleting the user failed, or why another spelling of
+     * the name was left alone, when `outcome` is `failed`. A Warpgate user
+     * whose name differs only in letter case may belong to another Cove
+     * user, or that could not be checked: it is then left untouched, and the
+     * run stays failed on every re-run while that holds. When the note says
+     * "their Warpgate user <id> was deleted" (a dry run: "would be
+     * deleted"), the user itself was deleted (or would be) and `failed` is
+     * only about the other spelling.
      */
     error?: string | null;
     /**
      * Warpgate's id of the user, when Warpgate has one for them.
      */
     id?: string | null;
+    other_spelling?: null | OffboardOtherSpelling;
     outcome: OffboardWarpgateUserOutcome;
+    own_outcome?: null | OffboardWarpgateUserOutcome;
 };
 
 /**
