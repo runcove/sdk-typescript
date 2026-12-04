@@ -114,6 +114,15 @@ test("meta.users reads /api/users and returns the usernames", async () => {
   assert.deepEqual(out, ["alice", "bob"]);
 });
 
+test("meta.signIns reads /api/me/signins and returns the sign-ins", async () => {
+  const rows = [{ id: "si_1", kind: "cli", via: "device_link" }];
+  const { calls, impl } = fakeFetch(json(rows));
+  const out = await makeClient(impl).meta.signIns();
+  assert.equal(calls[0].init.method, "GET");
+  assert.equal(pathOf(calls[0]), "/api/me/signins");
+  assert.deepEqual(out, rows);
+});
+
 test("meta.meConnectedApps reads /api/me/connected-apps and returns the apps", async () => {
   const apps = [
     {
