@@ -187,8 +187,6 @@ export type {
   TeamQuota,
   TeamRoleChangeResponse,
   TeamSummary,
-  TeamVm,
-  TeamVmPage,
   TestDeliveryResult,
   TrafficMonitorBackend,
   TrafficMonitorState,
