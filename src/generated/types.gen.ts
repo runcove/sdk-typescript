@@ -3613,66 +3613,6 @@ export type TeamSummary = {
 };
 
 /**
- * One VM in `GET /api/teams/{name}/vms` (the body is [`TeamVmPageDto`]).
- *
- * This is the shape that route returns for each VM, so it is a stable
- * contract: a field is added, never renamed or retyped. Every key is always
- * present; a value that does not apply is `null`, never omitted.
- *
- * A row for a VM still being created or already being deleted has no core
- * record behind it, so `created_at`, `vcpus`, `memory_mb` and `disk_size_gb`
- * are `null` for it and `image` is empty.
- */
-export type TeamVm = {
-    /**
-     * RFC 3339 time the VM was created (a pool VM: claimed).
-     */
-    created_at?: string | null;
-    disk_size_gb?: number | null;
-    image: string;
-    /**
-     * RFC 3339 time of the VM's last recorded activity; `null` if none.
-     */
-    last_active_at?: string | null;
-    /**
-     * Cap on the VM's life in seconds, counted from creation; `null` if none.
-     */
-    max_lifetime_secs?: number | null;
-    memory_mb?: number | null;
-    name: string;
-    /**
-     * Who owns the VM: a username, `team:<team>` for a VM made with the
-     * team's API key, or `svc:<name>` for one made with a service key.
-     */
-    owner: string;
-    state: VmState;
-    /**
-     * The VM's tags; `{}` if none.
-     */
-    tags: {
-        [key: string]: string;
-    };
-    /**
-     * The team the VM is attributed to.
-     */
-    team: string;
-    vcpus?: number | null;
-};
-
-/**
- * One page of `GET /api/teams/{name}/vms`: the team's VMs plus the team's
- * quota limits and current use (VMs, vCPU, memory, disk) as
- * `TeamQuota`. Ordering and paging are those of `GET /api/vms`: `name` ascending, `next_cursor` `null` on the last page;
- * the quota is the whole team's, not the page's.
- */
-export type TeamVmPage = {
-    next_cursor: string | null;
-    quota: TeamQuota;
-    team: string;
-    vms: Array<TeamVm>;
-};
-
-/**
  * Result of POST /api/webhooks/{id}/test (synchronous test delivery).
  *
  * `state` is `"delivered"` for a 2xx receiver response and `"failed"` for
@@ -4553,7 +4493,7 @@ export type WebhookCreateInput = {
     /**
      * Event kind strings to subscribe to. `"server"` scope is scanned for
      * exact-match strings (e.g. `"vm.stopped"`); the kinds never sent to a webhook
-     * (`keys.*`, `warpgate.statement_pin` and `warpgate.session_statement`) are rejected.
+     * (`keys.*` and `warpgate.statement_pin`) are rejected.
      */
     events: Array<string>;
     /**
@@ -4658,7 +4598,7 @@ export type WebhookSubscription = {
     /**
      * Sorted event-kind strings the subscription matches (exact-match
      * dispatch, e.g. `"vm.stopped"`). The kinds never sent to a webhook (`keys.*` and
-     * `warpgate.statement_pin` and `warpgate.session_statement`) are rejected at creation.
+     * `warpgate.statement_pin`) are rejected at creation.
      */
     events: Array<string>;
     /**
@@ -8842,77 +8782,6 @@ export type RotateTeamSecretResponses = {
 
 export type RotateTeamSecretResponse = RotateTeamSecretResponses[keyof RotateTeamSecretResponses];
 
-export type ListTeamVmsData = {
-    body?: never;
-    path: {
-        /**
-         * Team name.
-         */
-        name: string;
-    };
-    query?: {
-        /**
-         * Only VMs in this state.
-         */
-        state?: string;
-        /**
-         * Rows to return, at least 1. Default 50; a value above 500 is capped at 500. `0` is a 400 `validation_failed` with `field: "limit"`.
-         */
-        limit?: number;
-        /**
-         * Opaque cursor from a previous page's `next_cursor`. Omit for the first page.
-         */
-        cursor?: string;
-        /**
-         * Repeatable tag filter with AND semantics, `key=value`; as for `GET /api/vms`.
-         */
-        tag?: Array<string>;
-    };
-    url: '/api/teams/{name}/vms';
-};
-
-export type ListTeamVmsErrors = {
-    /**
-     * `validation_failed`: a query key other than `state`, `tag`, `limit` or `cursor`, an unknown `state`, a `tag` that is not `key=value`, a `limit` of 0, or an unparseable `cursor`. `field` names the parameter.
-     *
-     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
-     */
-    400: ApiError;
-    /**
-     * No usable credential.
-     */
-    401: ApiError;
-    /**
-     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `vms:read`.
-     */
-    403: ScopeDeniedBody;
-    /**
-     * `team_not_found`, for an unknown team and for a caller who may not see it alike.
-     */
-    404: ApiError;
-    /**
-     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
-     *
-     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
-     */
-    426: CliTooOldBody;
-    /**
-     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
-     */
-    429: ApiError;
-};
-
-export type ListTeamVmsError = ListTeamVmsErrors[keyof ListTeamVmsErrors];
-
-export type ListTeamVmsResponses = {
-    /**
-     * One page of the team's VMs and its quota.
-     */
-    200: TeamVmPage;
-};
-
-export type ListTeamVmsResponse = ListTeamVmsResponses[keyof ListTeamVmsResponses];
-
 export type ListUsersData = {
     body?: never;
     path?: never;
@@ -12788,7 +12657,7 @@ export type CreateWebhookErrors = {
      */
     404: ApiError;
     /**
-     * Validation failure: bad URL, bad event kind, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin` or `warpgate.session_statement`).
+     * Validation failure: bad URL, bad event kind, or a kind never sent to a webhook (`keys.*` or `warpgate.statement_pin`).
      */
     422: ApiError;
     /**
@@ -12958,7 +12827,7 @@ export type UpdateWebhookErrors = {
      */
     404: ApiError;
     /**
-     * Validation failure: bad URL, bad event kind, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin` or `warpgate.session_statement`).
+     * Validation failure: bad URL, bad event kind, or a kind never sent to a webhook (`keys.*` or `warpgate.statement_pin`).
      */
     422: ApiError;
     /**
