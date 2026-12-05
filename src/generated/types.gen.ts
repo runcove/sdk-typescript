@@ -4492,8 +4492,7 @@ export type WebhookCreateInput = {
     description?: string | null;
     /**
      * Event kind strings to subscribe to. `"server"` scope is scanned for
-     * exact-match strings (e.g. `"vm.stopped"`); the kinds never sent to a webhook
-     * (`keys.*`, `warpgate.statement_pin` and `warpgate.session_statement`) are rejected.
+     * exact-match strings (e.g. `"vm.stopped"`); `keys.*` kinds are rejected.
      */
     events: Array<string>;
     /**
@@ -4597,8 +4596,7 @@ export type WebhookSubscription = {
     disabled_reason?: string | null;
     /**
      * Sorted event-kind strings the subscription matches (exact-match
-     * dispatch, e.g. `"vm.stopped"`). The kinds never sent to a webhook (`keys.*` and
-     * `warpgate.statement_pin` and `warpgate.session_statement`) are rejected at creation.
+     * dispatch, e.g. `"vm.stopped"`). `keys.*` kinds are rejected at creation.
      */
     events: Array<string>;
     /**
@@ -12657,7 +12655,7 @@ export type CreateWebhookErrors = {
      */
     404: ApiError;
     /**
-     * Validation failure: bad URL, bad event kind, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin` or `warpgate.session_statement`).
+     * Validation failure: bad URL, bad event kind, or a `keys.*` event kind.
      */
     422: ApiError;
     /**
@@ -12827,7 +12825,7 @@ export type UpdateWebhookErrors = {
      */
     404: ApiError;
     /**
-     * Validation failure: bad URL, bad event kind, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin` or `warpgate.session_statement`).
+     * Validation failure (bad URL or bad event kind).
      */
     422: ApiError;
     /**
