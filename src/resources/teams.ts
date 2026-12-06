@@ -2,12 +2,10 @@ import { apiPath, type CoveHttp, type RequestOverrides } from "../http.js";
 import type {
   AddMemberRequest,
   CreateTeamRequest,
-  ListTeamVmsParams,
   RemoveMemberOutcome,
   TeamDeleteOutcome,
   TeamMemberEntry,
   TeamSummary,
-  TeamVmPage,
 } from "../types.js";
 
 /**
@@ -105,25 +103,5 @@ export class TeamsResource {
       apiPath`/api/teams/${name}/members/${username}`,
       overrides,
     );
-  }
-
-  /**
-   * One page of the VMs attributed to a team, with the team's quota (the
-   * whole team's, not the page's). Scope: `vms:read`. For a live member of the
-   * team; an administrator may list any team. `state`, `tag`, `limit` and
-   * `cursor` apply as for `vms.list`: ordered by `name`, `next_cursor` is
-   * `null` on the last page. 404 `team_not_found` is the one answer for a
-   * team that does not exist, a team you are not (or no longer) a member of,
-   * and a request made with a team or service API key.
-   */
-  vms(
-    name: string,
-    params: ListTeamVmsParams = {},
-    overrides: RequestOverrides = {},
-  ): Promise<TeamVmPage> {
-    return this.http.request<TeamVmPage>("GET", apiPath`/api/teams/${name}/vms`, {
-      ...overrides,
-      query: { state: params.state, limit: params.limit, cursor: params.cursor, tag: params.tag },
-    });
   }
 }
