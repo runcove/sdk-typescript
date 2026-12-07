@@ -1674,8 +1674,8 @@ export type InjectSelector = {
  * A name must be 3-30 characters of lowercase ASCII letters, digits and
  * hyphens, and must not start or end with a hyphen; a name starting with
  * `pool-`, `capture-` or `oci-bootstrap-` (reserved for Cove's own VMs), the
- * exact name `warpgate` (reserved for Warpgate's admin host) and a
- * name held by a bastion target this server may not take over are refused too. `message`
+ * exact name `warpgate` (reserved for Warpgate's admin host), the name
+ * reserved for the web UI's host and a name held by a bastion target this server may not take over are refused too. `message`
  * says which rule the name broke, `field` is always `"name"`, and `name`
  * echoes the rejected name so a caller that submitted several can tell which
  * one failed.
@@ -3610,6 +3610,66 @@ export type TeamSummary = {
     id: string;
     member_count: number;
     name: string;
+};
+
+/**
+ * One VM in `GET /api/teams/{name}/vms` (the body is [`TeamVmPageDto`]).
+ *
+ * This is the shape that route returns for each VM, so it is a stable
+ * contract: a field is added, never renamed or retyped. Every key is always
+ * present; a value that does not apply is `null`, never omitted.
+ *
+ * A row for a VM still being created or already being deleted has no core
+ * record behind it, so `created_at`, `vcpus`, `memory_mb` and `disk_size_gb`
+ * are `null` for it and `image` is empty.
+ */
+export type TeamVm = {
+    /**
+     * RFC 3339 time the VM was created (a pool VM: claimed).
+     */
+    created_at?: string | null;
+    disk_size_gb?: number | null;
+    image: string;
+    /**
+     * RFC 3339 time of the VM's last recorded activity; `null` if none.
+     */
+    last_active_at?: string | null;
+    /**
+     * Cap on the VM's life in seconds, counted from creation; `null` if none.
+     */
+    max_lifetime_secs?: number | null;
+    memory_mb?: number | null;
+    name: string;
+    /**
+     * Who owns the VM: a username, `team:<team>` for a VM made with the
+     * team's API key, or `svc:<name>` for one made with a service key.
+     */
+    owner: string;
+    state: VmState;
+    /**
+     * The VM's tags; `{}` if none.
+     */
+    tags: {
+        [key: string]: string;
+    };
+    /**
+     * The team the VM is attributed to.
+     */
+    team: string;
+    vcpus?: number | null;
+};
+
+/**
+ * One page of `GET /api/teams/{name}/vms`: the team's VMs plus the team's
+ * quota limits and current use (VMs, vCPU, memory, disk) as
+ * `TeamQuota`. Ordering and paging are those of `GET /api/vms`: `name` ascending, `next_cursor` `null` on the last page;
+ * the quota is the whole team's, not the page's.
+ */
+export type TeamVmPage = {
+    next_cursor: string | null;
+    quota: TeamQuota;
+    team: string;
+    vms: Array<TeamVm>;
 };
 
 /**
@@ -8782,6 +8842,77 @@ export type RotateTeamSecretResponses = {
 
 export type RotateTeamSecretResponse = RotateTeamSecretResponses[keyof RotateTeamSecretResponses];
 
+export type ListTeamVmsData = {
+    body?: never;
+    path: {
+        /**
+         * Team name.
+         */
+        name: string;
+    };
+    query?: {
+        /**
+         * Only VMs in this state.
+         */
+        state?: string;
+        /**
+         * Rows to return, at least 1. Default 50; a value above 500 is capped at 500. `0` is a 400 `validation_failed` with `field: "limit"`.
+         */
+        limit?: number;
+        /**
+         * Opaque cursor from a previous page's `next_cursor`. Omit for the first page.
+         */
+        cursor?: string;
+        /**
+         * Repeatable tag filter with AND semantics, `key=value`; as for `GET /api/vms`.
+         */
+        tag?: Array<string>;
+    };
+    url: '/api/teams/{name}/vms';
+};
+
+export type ListTeamVmsErrors = {
+    /**
+     * `validation_failed`: a query key other than `state`, `tag`, `limit` or `cursor`, an unknown `state`, a `tag` that is not `key=value`, a `limit` of 0, or an unparseable `cursor`. `field` names the parameter.
+     *
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential.
+     */
+    401: ApiError;
+    /**
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `vms:read`.
+     */
+    403: ScopeDeniedBody;
+    /**
+     * `team_not_found`, for an unknown team and for a caller who may not see it alike.
+     */
+    404: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type ListTeamVmsError = ListTeamVmsErrors[keyof ListTeamVmsErrors];
+
+export type ListTeamVmsResponses = {
+    /**
+     * One page of the team's VMs and its quota.
+     */
+    200: TeamVmPage;
+};
+
+export type ListTeamVmsResponse = ListTeamVmsResponses[keyof ListTeamVmsResponses];
+
 export type ListUsersData = {
     body?: never;
     path?: never;
@@ -9229,7 +9360,7 @@ export type CreateVmData = {
 
 export type CreateVmErrors = {
     /**
-     * Malformed request body, a refused name: one outside the name rule (3-30 characters, lowercase letters, digits and hyphens, no leading or trailing hyphen), starting with a reserved prefix (`pool-`, `capture-`, `oci-bootstrap-`), being the reserved name `warpgate`, or held by a bastion target this server may not take over, or a bad entry in `initial_tags`. The two answer with different bodies, so the schema is a union of both: the name refusal answers `invalid_vm_name` with `field: "name"` and echoes the rejected name in `name`; a malformed body answers the `ApiError` envelope with `validation_failed`, and a bad tag answers it with the tag code (`tag_invalid_key`, `tag_reserved_prefix` for a key starting `cove:`, which only Cove sets, `tag_invalid_value`, and `tag_invalid` for a `project` tag whose project the caller is not a member of). Nothing is reserved.
+     * Malformed request body, a refused name: one outside the name rule (3-30 characters, lowercase letters, digits and hyphens, no leading or trailing hyphen), starting with a reserved prefix (`pool-`, `capture-`, `oci-bootstrap-`), being the reserved name `warpgate` or the name reserved for the web UI's host, or held by a bastion target this server may not take over, or a bad entry in `initial_tags`. The two answer with different bodies, so the schema is a union of both: the name refusal answers `invalid_vm_name` with `field: "name"` and echoes the rejected name in `name`; a malformed body answers the `ApiError` envelope with `validation_failed`, and a bad tag answers it with the tag code (`tag_invalid_key`, `tag_reserved_prefix` for a key starting `cove:`, which only Cove sets, `tag_invalid_value`, and `tag_invalid` for a `project` tag whose project the caller is not a member of). Nothing is reserved.
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -12522,7 +12653,7 @@ export type CloneVmData = {
 
 export type CloneVmErrors = {
     /**
-     * `source_checkpoint_id` is not a valid UUID, or `new_vm_name` is refused: outside the name rule (3-30 characters, lowercase letters, digits and hyphens, no leading or trailing hyphen), starting with a reserved prefix (`pool-`, `capture-`, `oci-bootstrap-`), being the reserved name `warpgate`, or held by a bastion target this server may not take over. The two answer with different bodies, so the schema is a union of both: the name refusal answers `invalid_vm_name` with `field: "name"` and echoes the rejected name in `name`; a bad `source_checkpoint_id` answers the `ApiError` envelope with `validation_failed`, and a bad entry in `tags` answers it with the tag code (`tag_invalid_key`, `tag_reserved_prefix`, `tag_invalid_value`, and `tag_invalid` for a `project` tag whose project the caller is not a member of).
+     * `source_checkpoint_id` is not a valid UUID, or `new_vm_name` is refused: outside the name rule (3-30 characters, lowercase letters, digits and hyphens, no leading or trailing hyphen), starting with a reserved prefix (`pool-`, `capture-`, `oci-bootstrap-`), being the reserved name `warpgate` or the name reserved for the web UI's host, or held by a bastion target this server may not take over. The two answer with different bodies, so the schema is a union of both: the name refusal answers `invalid_vm_name` with `field: "name"` and echoes the rejected name in `name`; a bad `source_checkpoint_id` answers the `ApiError` envelope with `validation_failed`, and a bad entry in `tags` answers it with the tag code (`tag_invalid_key`, `tag_reserved_prefix`, `tag_invalid_value`, and `tag_invalid` for a `project` tag whose project the caller is not a member of).
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
