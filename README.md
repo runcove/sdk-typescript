@@ -790,7 +790,8 @@ result, not an error.
 ## Teams, users and sharing
 
 `client.teams` manages teams and their rosters: `list`, `create`, `delete`,
-`listMembers`, `createMember`, `deleteMember`. Listing every team needs
+`listMembers`, `createMember`, `deleteMember`, `vms` (one page of the team's VMs with
+its quota: `vms:read`, a member or an administrator). Listing every team needs
 `teams:read` and, over an API key, an admin key (`cove key create --admin`) of
 an administrator; signed-in sessions are unchanged. Only an administrator sees
 a team's `created_by` or a member's `added_by`. A member reads their own team's roster with
