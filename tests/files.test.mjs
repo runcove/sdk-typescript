@@ -8,7 +8,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import {
-  CoveAPIError,
   CoveClient,
   CoveConnectionError,
   CoveError,
@@ -21,7 +20,6 @@ import {
   PermissionDeniedError,
   ServerError,
   UnavailableError,
-  UploadStalledError,
   ValidationError,
   VmFileNotFoundError,
 } from "../dist/index.js";
@@ -310,7 +308,6 @@ test("unit_files_download_errors_map_to_file_error_classes_by_code", async () =>
     [404, "file_not_found", VmFileNotFoundError],
     [404, "vm_not_found", NotFoundError],
     [503, "unavailable", UnavailableError],
-    [408, "upload_stalled", UploadStalledError],
   ];
   for (const [status, code, Klass] of cases) {
     const { impl } = fakeFetch(apiError(status, code));
@@ -326,7 +323,6 @@ test("unit_files_error_classes_extend_their_status_class", () => {
   assert.ok(new FileNotRegularError(422, "m") instanceof ValidationError);
   assert.ok(new VmFileNotFoundError(404, "m") instanceof NotFoundError);
   assert.ok(new UnavailableError(503, "m") instanceof ServerError);
-  assert.ok(new UploadStalledError(408, "m") instanceof CoveAPIError);
 });
 
 // ---------------------------------------------------------------------------

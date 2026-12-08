@@ -31,7 +31,6 @@ export {
   FilePathDeniedError,
   VmFileNotFoundError,
   FileNotRegularError,
-  UploadStalledError,
   UnavailableError,
   DownloadTruncatedError,
   ERROR_CODES,
