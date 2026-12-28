@@ -176,6 +176,35 @@ test("meta.signIns reads /api/me/signins and returns the sign-ins", async () => 
   assert.deepEqual(out, rows);
 });
 
+test("meta.quotaHistory reads /api/quotas/history with the quota and window asked for", async () => {
+  const id = "7f3c2a10-0000-4000-8000-000000000001";
+  const history = {
+    scope: "team",
+    id,
+    days: 90,
+    history_since: "2026-12-01",
+    daily: [
+      { day: "2026-12-18", ram_mb_peak: 512, disk_gb_peak: 20, ram_mb_limit: 8192, disk_gb_limit: 100 },
+    ],
+    limit_changes: [],
+  };
+  const { calls, impl } = fakeFetch(json(history));
+  const meta = makeClient(impl).meta;
+  assert.deepEqual(await meta.quotaHistory({ scope: "team", id, days: 90 }), history);
+  assert.equal(calls[0].init.method, "GET");
+  assert.equal(pathOf(calls[0]), "/api/quotas/history");
+  assert.deepEqual(
+    [...new URL(calls[0].url).searchParams],
+    [["scope", "team"], ["id", id], ["days", "90"]],
+  );
+  // Without `days` none is sent, so the server's default window applies.
+  await meta.quotaHistory({ scope: "user", id: "alice" });
+  assert.deepEqual(
+    [...new URL(calls[1].url).searchParams],
+    [["scope", "user"], ["id", "alice"]],
+  );
+});
+
 test("meta.meConnectedApps reads /api/me/connected-apps and returns the apps", async () => {
   const apps = [
     {
@@ -258,6 +287,69 @@ test("vms.revokeAccess deletes /api/vms/{name}/access/{subject_type}/{subject_id
   const out = await makeClient(impl).vms.revokeAccess("a b", "team", "x/y");
   assert.equal(calls[0].init.method, "DELETE");
   assert.equal(pathOf(calls[0]), "/api/vms/a%20b/access/team/x%2Fy");
+  assert.equal(calls[0].init.body, undefined);
+  assert.deepEqual(out, reply);
+});
+
+// ---------------------------------------------------------------------------
+// Owner offer
+// ---------------------------------------------------------------------------
+
+const ownerOffer = {
+  vm: "a b",
+  team: "platform",
+  from: "alice",
+  to: "bob",
+  offered_by: "alice",
+  offered_at: "2026-12-15T10:00:00Z",
+  expires_at: "2026-12-22T10:00:00Z",
+  notice: "Anything already copied out of the VM is not recalled; rotate what matters.",
+};
+const accessHolders = [
+  { name: "alice", kind: "previous_owner", role: "admin" },
+  { name: "platform", kind: "team_share", role: "user" },
+];
+
+test("vms.offerOwner puts the recipient to /api/vms/{name}/owner-offer", async () => {
+  const { calls, impl } = fakeFetch(json(ownerOffer));
+  const out = await makeClient(impl).vms.offerOwner("a b", { recipient: "bob" });
+  assert.equal(calls[0].init.method, "PUT");
+  assert.equal(pathOf(calls[0]), "/api/vms/a%20b/owner-offer");
+  assert.deepEqual(bodyOf(calls[0]), { recipient: "bob" });
+  assert.deepEqual(out, ownerOffer);
+});
+
+test("vms.getOwnerOffer reads /api/vms/{name}/owner-offer and returns the detail", async () => {
+  const reply = { offer: ownerOffer, who_keeps_access: accessHolders };
+  const { calls, impl } = fakeFetch(json(reply));
+  const out = await makeClient(impl).vms.getOwnerOffer("a b");
+  assert.equal(calls[0].init.method, "GET");
+  assert.equal(pathOf(calls[0]), "/api/vms/a%20b/owner-offer");
+  assert.equal(calls[0].init.body, undefined);
+  assert.deepEqual(out, reply);
+});
+
+test("vms.withdrawOwnerOffer deletes /api/vms/{name}/owner-offer and resolves with no value", async () => {
+  const { calls, impl } = fakeFetch(empty(204));
+  const out = await makeClient(impl).vms.withdrawOwnerOffer("a b");
+  assert.equal(calls[0].init.method, "DELETE");
+  assert.equal(pathOf(calls[0]), "/api/vms/a%20b/owner-offer");
+  assert.equal(calls[0].init.body, undefined);
+  assert.equal(out, undefined);
+});
+
+test("vms.acceptOwnerOffer posts /api/vms/{name}/owner-offer/accept and returns the outcome", async () => {
+  const reply = {
+    vm: "a b",
+    previous_owner: "alice",
+    new_owner: "bob",
+    who_keeps_access: accessHolders,
+    secrets_redelivery: "delivered",
+  };
+  const { calls, impl } = fakeFetch(json(reply));
+  const out = await makeClient(impl).vms.acceptOwnerOffer("a b");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(pathOf(calls[0]), "/api/vms/a%20b/owner-offer/accept");
   assert.equal(calls[0].init.body, undefined);
   assert.deepEqual(out, reply);
 });

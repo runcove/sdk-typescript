@@ -5,6 +5,8 @@ import type {
   ConnectedAppSummary,
   HealthResponse,
   ProfileSummary,
+  QuotaHistory,
+  QuotaHistoryParams,
   Session,
   SignInSummary,
   SshKey,
@@ -58,6 +60,25 @@ export class MetaResource {
    */
   me(overrides: RequestOverrides = {}): Promise<ProfileSummary> {
     return this.http.request<ProfileSummary>("GET", apiPath`/api/me`, overrides);
+  }
+
+  /**
+   * One quota's highest memory and disk use on each UTC day of the last 30 or
+   * 90 days, oldest first, each with its limit when that peak was first
+   * reached, and the changes to its limits. `scope: "user"` takes a username
+   * as `id`, `scope: "team"` a team id. A day with no sample has no row. No
+   * scope beyond a valid bearer token: whoever may read the quota may read its
+   * history, and anyone else gets the 404 an unknown user or team gets. Served
+   * from API version 15; an older server answers 404 for every quota.
+   */
+  quotaHistory(
+    params: QuotaHistoryParams,
+    overrides: RequestOverrides = {},
+  ): Promise<QuotaHistory> {
+    return this.http.request<QuotaHistory>("GET", apiPath`/api/quotas/history`, {
+      ...overrides,
+      query: { scope: params.scope, id: params.id, days: params.days },
+    });
   }
 
   /**

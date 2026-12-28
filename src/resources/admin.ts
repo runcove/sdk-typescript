@@ -114,8 +114,10 @@ export class AdminResource {
 
   /**
    * Stop every VM on the host, within `budget_secs` (omitted: the host's
-   * configured drain budget). `succeeded + failed + timed_out` accounts for
-   * `attempted`. Scope: `admin:fleet:write`. 404 means absent or not yours.
+   * configured drain budget). With `max_budget_secs` the deadline grows with
+   * the number of VMs, up to that many seconds; the answer's `budget_secs` is
+   * the deadline the drain had. A VM somebody is already stopping is only
+   * waited for. `succeeded + failed + timed_out` accounts for `attempted`. Scope: `admin:fleet:write`. 404 means absent or not yours.
    * Every API key is refused 401 `sudo_required` (`AuthenticationError`), and
    * drain is never served on the Warpgate-fronted listener: in practice a
    * drain runs on the host's Unix socket.
@@ -126,7 +128,7 @@ export class AdminResource {
   ): Promise<AdminDrainResponse> {
     return this.http.request<AdminDrainResponse>("POST", apiPath`/api/admin/drain`, {
       ...overrides,
-      query: { budget_secs: params.budget_secs },
+      query: { budget_secs: params.budget_secs, max_budget_secs: params.max_budget_secs },
     });
   }
 
@@ -527,12 +529,13 @@ export class AdminResource {
    * The name is matched regardless of ASCII case and not checked against the
    * username rules. Scope: `admin:sessions:write`. 403 not an administrator;
    * 404 a name Cove has no record of; 422 the person is not offboarded,
-   * something of theirs is still live, the name is in `[auth] admins` or
-   * `[auth] nested_virt_users` in any ASCII case (take it out of the list
+   * something of theirs is still live, the name is in `[auth] admins`,
+   * `[auth] nested_virt_users` or `[auth] choose_host_users` in any ASCII case (take it out of the list
    * first), no offboarding run has finished having kept nothing (offboard
    * them again), a secret is left in their own scope or those secrets cannot
-   * be listed, a configured Warpgate has a user under the name, cannot be
-   * asked or has no client in the daemon, the name of a deleted VM of theirs
+   * be listed, a configured Warpgate has a user under the name, lists a
+   * ticket under it, a port invite they minted or a ticket with no user name,
+   * cannot be asked or has no client in the daemon, the name of a deleted VM of theirs
    * is still held after the delete or a rename of one has not finished (for
    * those two, purge again later), or the name is a principal, the caller's
    * own, or stored in more than one spelling in any table.

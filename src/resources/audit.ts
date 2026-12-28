@@ -1,5 +1,12 @@
 import { apiPath, type CoveHttp, type RequestOverrides } from "../http.js";
-import type { AuditEntry, AuditListParams, AuditPage } from "../types.js";
+import type {
+  AuditEntry,
+  AuditFacetColumn,
+  AuditFacets,
+  AuditFacetsParams,
+  AuditListParams,
+  AuditPage,
+} from "../types.js";
 
 /** `client.audit` — audit log queries. */
 export class AuditResource {
@@ -7,8 +14,12 @@ export class AuditResource {
 
   /**
    * Query the audit log (cursor-paginated). Scope: `audit:read`.
-   * Non-admin callers only see their own entries; a `user` filter naming
-   * someone else yields an empty page (no existence leak).
+   * Without `vm`, non-admin callers see their own entries. With `vm`, the
+   * VM's owner sees every entry for it, and a person it is shared with or a
+   * team member sees every person's lifecycle, session, rename and detail
+   * entries plus their own. A `user` filter naming someone else yields an
+   * empty page (no existence leak). `who` (`me`, `others_on_mine`, `anyone` or
+   * `self`) picks whose records are read; `team` keeps only rows of that team's VMs.
    */
   list(params: AuditListParams = {}, overrides: RequestOverrides = {}): Promise<AuditPage> {
     return this.http.request<AuditPage>("GET", apiPath`/api/audit`, {
@@ -17,12 +28,49 @@ export class AuditResource {
         vm: params.vm,
         user: params.user,
         kind: params.kind,
+        kind_group: params.kind_group,
+        key: params.key,
         key_id: params.key_id,
         source_ip: params.source_ip,
+        who: params.who,
+        team: params.team,
         since: params.since,
         until: params.until,
         limit: params.limit,
         cursor: params.cursor,
+      },
+    });
+  }
+
+  /**
+   * The values one column of the audit log takes, each with how many rows it
+   * would show (`GET /api/audit/facets`). Scope: `audit:read`. Takes the
+   * filters of `list` plus `q`; the column's own filter is ignored, so every
+   * choice is listed. At most 100 values, by count; `truncated` says more
+   * existed, and `matching` is how many rows `list` returns under every filter.
+   * The caller sees only what `list` shows them; `who` (`me`, `others_on_mine`,
+   * `anyone` or `self`) picks whose records are counted.
+   */
+  facets(
+    column: AuditFacetColumn,
+    params: AuditFacetsParams = {},
+    overrides: RequestOverrides = {},
+  ): Promise<AuditFacets> {
+    return this.http.request<AuditFacets>("GET", apiPath`/api/audit/facets`, {
+      ...overrides,
+      query: {
+        column,
+        q: params.q,
+        vm: params.vm,
+        user: params.user,
+        kind: params.kind,
+        kind_group: params.kind_group,
+        key: params.key,
+        key_id: params.key_id,
+        source_ip: params.source_ip,
+        who: params.who,
+        since: params.since,
+        until: params.until,
       },
     });
   }

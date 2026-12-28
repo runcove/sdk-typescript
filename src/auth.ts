@@ -25,6 +25,23 @@ export interface CoveAuth {
   apply(headers: Headers): void | Promise<void>;
 }
 
+/**
+ * `value` without the whitespace around it (a key read from a file ends in a
+ * newline). Refuses one that is empty or holds anything but visible ASCII, in
+ * a message without the value: `Headers.set` would refuse it at the first
+ * request, and quote it.
+ */
+function credential(value: string, strategy: string, kind: string): string {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (!trimmed) throw new CoveConfigError(`${strategy} requires a non-empty ${kind}`);
+  if (!/^[\x21-\x7e]+$/.test(trimmed)) {
+    throw new CoveConfigError(
+      `${strategy}: the ${kind} contains a space, a line break or another character that is not visible ASCII`,
+    );
+  }
+  return trimmed;
+}
+
 /** `Authorization: Bearer <token>` — a `cvk_` API key for the external bearer listener. */
 export class BearerAuth implements CoveAuth {
   /**
@@ -36,10 +53,7 @@ export class BearerAuth implements CoveAuth {
   readonly #token: string;
 
   constructor(token: string) {
-    if (!token) {
-      throw new CoveConfigError("BearerAuth requires a non-empty token");
-    }
-    this.#token = token;
+    this.#token = credential(token, "BearerAuth", "token");
   }
   apply(headers: Headers): void {
     headers.set("Authorization", `Bearer ${this.#token}`);
@@ -60,10 +74,7 @@ export class TicketAuth implements CoveAuth {
   readonly #ticket: string;
 
   constructor(ticket: string) {
-    if (!ticket) {
-      throw new CoveConfigError("TicketAuth requires a non-empty ticket");
-    }
-    this.#ticket = ticket;
+    this.#ticket = credential(ticket, "TicketAuth", "ticket");
   }
   apply(headers: Headers): void {
     headers.set("Authorization", `Warpgate ${this.#ticket}`);

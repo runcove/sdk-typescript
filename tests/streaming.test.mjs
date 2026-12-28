@@ -267,3 +267,41 @@ test("a stream that fails mid-way releases the caller's signal", async () => {
   assert.equal(ac.signal.aborted, false);
   assert.equal(live.size, 0, "the failed stream kept its listener");
 });
+
+/** Drain `streamConsole` over `body`: the lines it yielded and the error it ended with, if any. */
+async function drainConsole(body) {
+  const lines = [];
+  try {
+    for await (const line of makeClient(async () => sseResponse(body)).vms.streamConsole("web-1")) {
+      lines.push(line);
+    }
+  } catch (error) {
+    return { lines, error };
+  }
+  return { lines, error: undefined };
+}
+
+test("streamConsole throws after the last line when the server cut the stream off", async () => {
+  const { lines, error } = await drainConsole(
+    "event: console\ndata: booting\n\nevent: console\ndata: login:\n\n" +
+      "event: error\ndata: worker connection lost\n\n",
+  );
+  assert.deepEqual(lines, ["booting", "login:"]);
+  assert.ok(error instanceof CoveConnectionError, `got ${error}`);
+  assert.match(error.message, /worker connection lost/);
+});
+
+test("streamConsole throws when the stream is cut off before any line", async () => {
+  const { lines, error } = await drainConsole("event: error\ndata: worker connection lost\n\n");
+  assert.deepEqual(lines, []);
+  assert.ok(error instanceof CoveConnectionError, `got ${error}`);
+  assert.match(error.message, /worker connection lost/);
+});
+
+test("streamConsole ends without an error on a clean end, and skips unknown events", async () => {
+  const { lines, error } = await drainConsole(
+    "event: console\ndata: a\n\nevent: notice\ndata: x\n\nevent: console\ndata: b\n\n",
+  );
+  assert.deepEqual(lines, ["a", "b"]);
+  assert.equal(error, undefined);
+});

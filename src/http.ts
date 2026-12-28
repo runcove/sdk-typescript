@@ -561,7 +561,7 @@ export class CoveHttp {
       lease.dispose();
       return response;
     }
-    return new Response(releasingBody(response.body, lease.dispose), {
+    return new Response(releasingBody(response.body, lease), {
       status: response.status,
       statusText: response.statusText,
       headers: response.headers,
@@ -588,7 +588,7 @@ export class CoveHttp {
       lease.dispose();
       return response;
     }
-    return new Response(releasingBody(response.body, lease.dispose), {
+    return new Response(releasingBody(response.body, lease), {
       status: response.status,
       statusText: response.statusText,
       headers: response.headers,
@@ -597,22 +597,39 @@ export class CoveHttp {
 }
 
 /**
- * `body`, passed through unchanged, calling `release` once when it closes,
+ * `body`, passed through unchanged, disposing `lease` once when it closes,
  * errors or is cancelled. Errors pass through as the same object, so an abort
  * still reaches the reader as the `AbortError` it is.
+ *
+ * It also listens to the lease's signal itself. Node's `fetch` holds the
+ * original `Response` only weakly, and nothing else keeps it once its body is
+ * wrapped here: after a garbage collection `fetch` no longer acts on an abort.
  */
 function releasingBody(
   body: ReadableStream<Uint8Array>,
-  release: () => void,
+  lease: SignalLease,
 ): ReadableStream<Uint8Array> {
   const reader = body.getReader();
+  let onAbort = noop;
   let released = false;
   const releaseOnce = (): void => {
     if (released) return;
     released = true;
-    release();
+    lease.signal?.removeEventListener("abort", onAbort);
+    lease.dispose();
   };
   return new ReadableStream<Uint8Array>({
+    start(controller) {
+      onAbort = (): void => {
+        releaseOnce();
+        // Error before cancelling: a cancelled reader ends a pending read as a
+        // clean end of stream, not as the abort.
+        controller.error(lease.signal?.reason);
+        // Closes the connection. Rejects if `fetch` handled the abort already.
+        reader.cancel(lease.signal?.reason).catch(noop);
+      };
+      lease.signal?.addEventListener("abort", onAbort, { once: true });
+    },
     async pull(controller) {
       let chunk: ReadableStreamReadResult<Uint8Array>;
       try {

@@ -1,9 +1,10 @@
-import { CoveError, CoveTimeoutError } from "../errors.js";
+import { CoveConnectionError, CoveError, CoveTimeoutError } from "../errors.js";
 import { apiPath, isAbortLike, type CoveHttp, type RequestOverrides } from "../http.js";
 import { EXEC_ENCODING_QUERY, execChunkDecoder, parseSSE } from "../sse.js";
 import { VmFilesResource } from "./files.js";
 import type {
   AddPortRequest,
+  AttentionStatus,
   CloneRequest,
   CloneResponse,
   ConnectionInfo,
@@ -22,17 +23,25 @@ import type {
   ListVmEventsParams,
   ListVmProcessesParams,
   ListVmsParams,
+  OfferVmOwnerRequest,
+  OwnerAcceptDto,
+  OwnerOfferDetailDto,
+  OwnerOfferDto,
   ProxyInvite,
   ProxyPortInfo,
   ProxyUrlInfo,
+  RaiseAttentionRequest,
+  RaiseOutcome,
   RemovalResponse,
   RenameVmRequest,
   ResizeRequest,
   ResizeResult,
   RevokeShareOutcome,
+  SetPortPublicResponse,
   SetPublicRequest,
   ShareEntry,
   SharedVmSummary,
+  StopVmAnswer,
   StreamVmConsoleParams,
   TelemetryParams,
   VmConsole,
@@ -268,9 +277,24 @@ export class VmsResource {
     return this.http.request<void>("DELETE", apiPath`/api/vms/${name}`, overrides);
   }
 
-  /** Stop a VM (async graceful shutdown). Scope: `vms:write`. 202 accepted, 409 on invalid state. */
-  stop(name: string, overrides: RequestOverrides = {}): Promise<void> {
-    return this.http.request<void>("POST", apiPath`/api/vms/${name}/stop`, overrides);
+  /**
+   * Stop a VM (async graceful shutdown). Scope: `vms:write`. 202 accepted, 409 on invalid state,
+   * 403 when the VM is ephemeral and the caller may not delete it.
+   *
+   * Resolves to the server's answer: `schedules_deletion` is true when this stop deletes the VM,
+   * with a sentence in `message`. A server that predates the answer replies with an empty 202,
+   * read as `{ schedules_deletion: false }`.
+   *
+   * `stop_timeout_secs` is the time the guest gets to shut down. When it runs out, Cove cuts the
+   * VM's power, and the stopped VM's detail (`get`) says so in `stopped_because`.
+   */
+  async stop(name: string, overrides: RequestOverrides = {}): Promise<StopVmAnswer> {
+    const answer = await this.http.request<StopVmAnswer | undefined>(
+      "POST",
+      apiPath`/api/vms/${name}/stop`,
+      overrides,
+    );
+    return answer ?? { schedules_deletion: false };
   }
 
   /** Start a stopped VM. Scope: `vms:write`. 409 on invalid state or admission denial. */
@@ -327,7 +351,7 @@ export class VmsResource {
   }
 
   /**
-   * Resize CPU/memory (running) or grow disk (stopped). Scope: `vms:write`.
+   * Resize CPU/memory (running or stopped) or grow disk (stopped). Scope: `vms:write`.
    * `restart: true` lets it reboot the VM to go below the vCPUs it booted
    * with; without it a resize never reboots. `force: true` shrinks memory even
    * below what the guest is using, which is otherwise refused (422, naming the
@@ -385,9 +409,12 @@ export class VmsResource {
    * `{kind:"name_taken", retryAfterSecs}`, `retryAfterSecs` set while the
    * name is in its cooldown) or `invalid_state_transition` (the VM is being
    * created or deleted, or another operation or an earlier rename is still
-   * running on it: retry shortly). 502 means the rename was undone and the VM
-   * keeps its name; 503 that it failed and was undone, or is being undone in
-   * the background: read the VM's name before retrying.
+   * running on it: retry shortly). A 502 with code `unavailable` means the access
+   * proxy refused and the rename was undone, so the VM keeps its name; a 502
+   * or 504 with `internal_error` is a remote core's answer that was unreadable
+   * or never came whole, so the rename may have happened. A 503 means it failed
+   * and was undone, or is being undone in the background. After a 502 with
+   * `internal_error`, a 504 or a 503, read the VM's name before retrying.
    */
   rename(
     name: string,
@@ -453,17 +480,27 @@ export class VmsResource {
     );
   }
 
-  /** Toggle public (unauthenticated) access on the primary port. Scope: `ports:write`. */
+  /**
+   * Toggle public (unauthenticated) access on the primary port. Scope: `ports:write`.
+   * The change is made once this resolves. `warnings` in the answer says what else
+   * to know, such as a port made private that may still be open at the gateway.
+   * `undefined` does not mean "no warnings": it comes from an older server, which
+   * answers without a body and cannot say whether the gateway has followed.
+   */
   setPortPublic(
     name: string,
     port: number,
     req: SetPublicRequest,
     overrides: RequestOverrides = {},
-  ): Promise<void> {
-    return this.http.request<void>("PUT", apiPath`/api/vms/${name}/ports/${port}/public`, {
-      ...overrides,
-      body: req,
-    });
+  ): Promise<SetPortPublicResponse | undefined> {
+    return this.http.request<SetPortPublicResponse | undefined>(
+      "PUT",
+      apiPath`/api/vms/${name}/ports/${port}/public`,
+      {
+        ...overrides,
+        body: req,
+      },
+    );
   }
 
   /** List every registered port and its exposure state. Scope: `ports:read`. */
@@ -503,6 +540,66 @@ export class VmsResource {
     return this.http.request<void>(
       "DELETE",
       apiPath`/api/vms/${name}/invites/${inviteId}`,
+      overrides,
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Attention: a VM's "needs a person" signal.
+  // -------------------------------------------------------------------------
+
+  /**
+   * Say a VM needs a person, with a one-line `reason`. Scope: `attention:write`.
+   * People who can see the VM see a "Needs you" badge on it in the web app, and
+   * the reason on its page as plain text, labelled with this key; Cove sends no
+   * notification. The caller also needs the VM's SSH right; without it the
+   * answer is the unknown-VM 404.
+   *
+   * One signal per VM: a raise with a different reason replaces it, and a raise
+   * of the reason already shown moves its expiry (`refreshed` is `true`). It
+   * lasts 12 hours from the last raise and ends sooner when it is cleared, the
+   * VM stops, hibernates or is deleted, or this key is revoked. A raise on the
+   * same VM within 10 seconds of the last one, or the 61st by one key within an
+   * hour, is a 429 `RateLimitError`. 422 (nothing stored) when the reason is
+   * empty after trimming, longer than 200 characters or 800 bytes, or holds a
+   * control character (a newline, tab or ESC included) or a Unicode format
+   * character (a bidi override, a zero-width character).
+   */
+  raiseAttention(
+    name: string,
+    req: RaiseAttentionRequest,
+    overrides: RequestOverrides = {},
+  ): Promise<RaiseOutcome> {
+    return this.http.request<RaiseOutcome>("PUT", apiPath`/api/vms/${name}/attention`, {
+      ...overrides,
+      body: req,
+    });
+  }
+
+  /**
+   * Whether a VM has a "needs a person" signal up, and since when
+   * (`needs_a_person` and, when true, `raised_at`). Scope: `vms:read`. The
+   * reason is not part of the answer: no API key can read it, it is shown to
+   * people in the web app.
+   */
+  getAttention(name: string, overrides: RequestOverrides = {}): Promise<AttentionStatus> {
+    return this.http.request<AttentionStatus>(
+      "GET",
+      apiPath`/api/vms/${name}/attention`,
+      overrides,
+    );
+  }
+
+  /**
+   * Clear a VM's "needs a person" signal. Scope: `attention:write`. Idempotent:
+   * `existed` is `true` when there was a signal and `false` when there was not.
+   * The caller also needs the VM's SSH right; without it the answer is the
+   * unknown-VM 404.
+   */
+  clearAttention(name: string, overrides: RequestOverrides = {}): Promise<RemovalResponse> {
+    return this.http.request<RemovalResponse>(
+      "DELETE",
+      apiPath`/api/vms/${name}/attention`,
       overrides,
     );
   }
@@ -578,6 +675,81 @@ export class VmsResource {
     );
   }
 
+  // -------------------------------------------------------------------------
+  // Owner offer: handing a team VM to another member of its team.
+  // -------------------------------------------------------------------------
+
+  /**
+   * Offer a VM that a person owns and that is attributed to a team to another
+   * current member of that team (`recipient` is their username). Nothing
+   * changes hands until the recipient calls {@link VmsResource.acceptOwnerOffer}.
+   * Scope: `access:write`, as a person (a session or a personal API key that is
+   * not a connected app); the VM's owner, a fleet administrator or an admin of
+   * the VM's team. The offer lapses after seven days and when the situation it
+   * rests on changes. The answer's `notice` says that anything already copied
+   * out of the VM is not recalled by the transfer. 400 malformed body; 403 the
+   * recipient is not a member of the team; 404 absent or not yours (a team or
+   * service key, a connected app and an agent's restricted sign-in get the
+   * same 404); 409 the VM already has a pending offer, is still being created,
+   * or changed owner or team meanwhile; 422 the VM is owned by a team or a
+   * service key, has no team, or the recipient already owns it or is a team or
+   * service account.
+   */
+  offerOwner(
+    name: string,
+    req: OfferVmOwnerRequest,
+    overrides: RequestOverrides = {},
+  ): Promise<OwnerOfferDto> {
+    return this.http.request<OwnerOfferDto>("PUT", apiPath`/api/vms/${name}/owner-offer`, {
+      ...overrides,
+      body: req,
+    });
+  }
+
+  /**
+   * The pending offer of a VM, and `who_keeps_access`: everyone who can still
+   * SSH into it or run commands in it once the recipient owns it, so the
+   * recipient sees where their user-scope secrets will land before accepting.
+   * Scope: `access:read`; the offerer side and the recipient may read it.
+   * 404 absent, not yours, or no pending offer.
+   */
+  getOwnerOffer(name: string, overrides: RequestOverrides = {}): Promise<OwnerOfferDetailDto> {
+    return this.http.request<OwnerOfferDetailDto>(
+      "GET",
+      apiPath`/api/vms/${name}/owner-offer`,
+      overrides,
+    );
+  }
+
+  /**
+   * End a VM's pending offer: the offerer side (the owner, a fleet
+   * administrator, an admin of the team) withdraws it, the recipient declines
+   * it. Nothing else changes. Scope: `access:write`. Resolves with no value
+   * (204). 404 absent, not yours, or no pending offer.
+   */
+  withdrawOwnerOffer(name: string, overrides: RequestOverrides = {}): Promise<void> {
+    return this.http.request<void>("DELETE", apiPath`/api/vms/${name}/owner-offer`, overrides);
+  }
+
+  /**
+   * Accept a VM's pending offer, making the caller its owner. Only the
+   * recipient accepts, as a person (their own session or personal API key,
+   * not a connected app). Scope: `access:write`. The VM's secrets are
+   * delivered again: the previous owner's user-scope secrets leave the guest,
+   * then the new owner's arrive; `secrets_redelivery` says how that went
+   * (`delivered`, `not_running`, `failed` or `not_applicable`) and
+   * `who_keeps_access` lists everyone who can still SSH or exec into the VM.
+   * 404 absent, no pending offer or it lapsed, or the caller may not accept
+   * it; 409 the owner, team or offer changed meanwhile: read it and retry.
+   */
+  acceptOwnerOffer(name: string, overrides: RequestOverrides = {}): Promise<OwnerAcceptDto> {
+    return this.http.request<OwnerAcceptDto>(
+      "POST",
+      apiPath`/api/vms/${name}/owner-offer/accept`,
+      overrides,
+    );
+  }
+
   /** Top guest processes ranked by usage. Scope: `vms:exec`. Guest process names are data-plane content, not VM metadata — gated the same as console access. */
   processes(
     name: string,
@@ -611,8 +783,11 @@ export class VmsResource {
    * Live serial console stream (SSE). Scope: `vms:exec`. Same data-plane
    * reasoning as {@link console} — the historical snapshot and the
    * live tail are gated identically.
-   * Emits `lines` historical lines first, then live-tails indefinitely — the
-   * generator only ends when the connection is closed (via `overrides.signal`).
+   * Emits `lines` historical lines first, then live-tails until the server ends
+   * the stream; leave the loop or abort `overrides.signal` to stop.
+   * When the server reports that following the console was cut off, the generator
+   * yields the lines sent before that and then throws a {@link CoveConnectionError}
+   * with the reason. A clean end just ends the generator.
    */
   async *streamConsole(
     name: string,
@@ -627,6 +802,9 @@ export class VmsResource {
     if (!response.body) return;
     for await (const evt of parseSSE(response.body)) {
       if (evt.event === "console") yield evt.data;
+      else if (evt.event === "error") {
+        throw new CoveConnectionError(`Console stream was cut off: ${evt.data}`);
+      }
     }
   }
 
@@ -797,6 +975,15 @@ export class VmsResource {
    * `setup_tag` selector's secrets are still wiped. A command that exits 124 on its own has
    * `timed_out: false`. `overrides.timeoutMs` bounds the whole HTTP request, and this call is
    * buffered, so keep it longer than `timeoutSecs`.
+   *
+   * A `setup_tag` run has two more 503s. `unavailable` means the command did not run (the wipe
+   * its setup secrets owe the guest could not be recorded): run the same call again.
+   * `setup_wipe_unconfirmed` (`SetupWipeUnconfirmedError`) means the command ran, its output is
+   * not returned, and its setup secrets are deleted from the host while their removal from the VM
+   * is retried: do not run it again expecting those secrets. When the message says the secrets are
+   * not confirmed deleted, delete them with `cove secret unset`. A 500 during a `setup_tag` run means
+   * the command may have run (the exec failed after the secrets were sent): do not run it again
+   * blindly.
    */
   execWithSecrets(
     name: string,

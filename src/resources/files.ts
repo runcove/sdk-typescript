@@ -431,8 +431,10 @@ export class VmFilesResource {
    * raise it per call for a large file.
    *
    * Statuses beyond those on {@link VmFilesResource}: 400 for a `mode` outside
-   * `0777` or a body shorter than its size, 413 `file_too_large` for a file
-   * over the host's limit, 503 `unavailable` with a message starting `file
+   * `0777` or a body shorter than its size, 408 `upload_stalled`
+   * (`UploadStalledError`) when the body stops arriving (nothing is committed;
+   * look at the sending side before trying again), 413 `file_too_large` for a
+   * file over the host's limit, 503 `unavailable` with a message starting `file
    * transfer too slow` for an upload slower than an average 256 KiB/s, and
    * 507 `guest_disk_full` when it would leave the guest under 128 MiB free.
    */

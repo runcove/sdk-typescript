@@ -22,7 +22,11 @@ import { fileURLToPath } from "node:url";
 const PENDING_OTHER_LANE = new Map([
   ["putTeamAdmin", "the shell and CLI `team admin add|rm` shipped without it; a method, types and tests are a pull request of their own"],
   ["deleteTeamAdmin", "the shell and CLI `team admin add|rm` shipped without it; a method, types and tests are a pull request of their own"],
+  ["putTeamMember", "setting a team member's role is served before Teams is switched on (`[web] teams_enabled`, off by default); the method, in both SDKs, comes with the Teams piece"],
+  ["listTeamActivity", "a team's activity listing is served before Teams is switched on (`[web] teams_enabled`, off by default); the method, in both SDKs, comes with the Teams piece"],
   ["deleteTrustPolicy", "served on the bearer listener but not yet wrapped by the SDK; each needs a method, types and tests, which is a pull request of its own"],
+  ["getVmDesktop", "in the contract before anything answers it (it refuses with `desktop_not_supported`); the method comes with the piece that builds the desktop"],
+  ["setVmDesktop", "in the contract before anything answers it (it refuses with `desktop_not_supported`); the method comes with the piece that builds the desktop"],
   ["getVmSelfToken", "served on the bearer listener but not yet wrapped by the SDK; each needs a method, types and tests, which is a pull request of its own"],
   ["listTrustPolicies", "served on the bearer listener but not yet wrapped by the SDK; each needs a method, types and tests, which is a pull request of its own"],
   ["putTrustPolicy", "served on the bearer listener but not yet wrapped by the SDK; each needs a method, types and tests, which is a pull request of its own"],

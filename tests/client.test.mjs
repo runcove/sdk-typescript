@@ -14,6 +14,7 @@ import {
   CoveTimeoutError,
   COVE_API_VERSION,
   NotFoundError,
+  RateLimitError,
 } from "../dist/index.js";
 
 /** Fake fetch that records calls and replays queued responses (last one sticks). */
@@ -91,7 +92,23 @@ test("JSON body sets Content-Type and method", async () => {
 
 test("empty 204 body resolves to undefined", async () => {
   const { impl } = fakeFetch(empty());
-  assert.equal(await makeClient(impl).vms.stop("web-1"), undefined);
+  assert.equal(await makeClient(impl).vms.delete("web-1"), undefined);
+});
+
+test("vms.stop reads an older server's empty 202 as a stop that keeps the VM", async () => {
+  const { calls, impl } = fakeFetch(empty(202));
+  assert.deepEqual(await makeClient(impl).vms.stop("web-1"), { schedules_deletion: false });
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(new URL(calls[0].url).pathname, "/api/vms/web-1/stop");
+});
+
+test("vms.stop resolves to the server's answer", async () => {
+  const answer = {
+    schedules_deletion: true,
+    message: "web-1 is ephemeral: this stop deletes it once it is stopped.",
+  };
+  const { impl } = fakeFetch(json(answer, 202));
+  assert.deepEqual(await makeClient(impl).vms.stop("web-1"), answer);
 });
 
 test("vms.recover POSTs to the VM's recover route and resolves to undefined", async () => {
@@ -165,6 +182,29 @@ test("addPort against a server older than API version 7 (empty 201) resolves to 
   assert.equal(calls[0].init.method, "POST");
 });
 
+test("setPortPublic resolves to the server's answer, warnings included", async () => {
+  for (const answer of [{ warnings: ["still open"] }, {}]) {
+    const { calls, impl } = fakeFetch(json(answer));
+    const got = await makeClient(impl).vms.setPortPublic("web-1", 8080, { public: false });
+    assert.deepEqual(got, answer);
+    assert.equal(calls[0].init.method, "PUT");
+    assert.equal(calls[0].url, "https://cove.test/api/vms/web-1/ports/8080/public");
+  }
+});
+
+test("setPortPublic: an older server's empty 200 is undefined, an unreadable body rejects", async () => {
+  const { impl } = fakeFetch(empty(200));
+  const got = await makeClient(impl).vms.setPortPublic("web-1", 8080, { public: false });
+  assert.equal(got, undefined);
+  for (const body of ["<html>captive portal</html>", " "]) {
+    const bad = fakeFetch(() => new Response(body, { status: 200 }));
+    await assert.rejects(
+      makeClient(bad.impl).vms.setPortPublic("web-1", 8080, { public: false }),
+      (err) => err instanceof CoveError && /Expected JSON/.test(err.message),
+    );
+  }
+});
+
 test("removePort and tags.delete resolve to whether the thing existed", async () => {
   for (const existed of [true, false]) {
     const { calls, impl } = fakeFetch(json({ existed }));
@@ -177,6 +217,59 @@ test("removePort and tags.delete resolve to whether the thing existed", async ()
   // A server older than API version 7 answers an empty 204: undefined.
   const { impl } = fakeFetch(empty());
   assert.equal(await makeClient(impl).tags.delete("web-1", "env"), undefined);
+});
+
+test("vms.raiseAttention PUTs the reason and resolves to whether it refreshed the signal", async () => {
+  const { calls, impl } = fakeFetch(
+    json({ expires_at: "2026-12-12T12:00:00Z", refreshed: false }),
+    json({ expires_at: "2026-12-12T13:00:00Z", refreshed: true }),
+  );
+  const client = makeClient(impl);
+  const first = await client.vms.raiseAttention("web-1", { reason: "stuck on a prompt" });
+  assert.deepEqual(first, { expires_at: "2026-12-12T12:00:00Z", refreshed: false });
+  assert.equal(calls[0].init.method, "PUT");
+  assert.equal(calls[0].url, "https://cove.test/api/vms/web-1/attention");
+  assert.deepEqual(JSON.parse(calls[0].init.body), { reason: "stuck on a prompt" });
+  assert.equal((await client.vms.raiseAttention("web-1", { reason: "stuck on a prompt" })).refreshed, true);
+});
+
+test("vms.getAttention and vms.clearAttention read and clear the signal", async () => {
+  const { calls, impl } = fakeFetch(
+    json({ needs_a_person: true, raised_at: "2026-12-12T00:00:00Z" }),
+    json({ needs_a_person: false }),
+    json({ existed: true }),
+    json({ existed: false }),
+  );
+  const client = makeClient(impl);
+  assert.deepEqual(await client.vms.getAttention("web-1"), {
+    needs_a_person: true,
+    raised_at: "2026-12-12T00:00:00Z",
+  });
+  assert.deepEqual(await client.vms.getAttention("web-1"), { needs_a_person: false });
+  assert.deepEqual(await client.vms.clearAttention("web-1"), { existed: true });
+  assert.deepEqual(await client.vms.clearAttention("web-1"), { existed: false });
+  assert.deepEqual(
+    calls.map((c) => [c.init.method, c.url]),
+    [
+      ["GET", "https://cove.test/api/vms/web-1/attention"],
+      ["GET", "https://cove.test/api/vms/web-1/attention"],
+      ["DELETE", "https://cove.test/api/vms/web-1/attention"],
+      ["DELETE", "https://cove.test/api/vms/web-1/attention"],
+    ],
+  );
+});
+
+test("vms.raiseAttention refusals are typed: 404 NotFoundError, 429 RateLimitError", async () => {
+  for (const [status, code, Klass] of [
+    [404, "vm_not_found", NotFoundError],
+    [429, "rate_limited", RateLimitError],
+  ]) {
+    const { impl } = fakeFetch(json({ code, message: "no" }, status));
+    await assert.rejects(
+      makeClient(impl).vms.raiseAttention("web-1", { reason: "x" }),
+      (err) => err instanceof Klass && err.status === status,
+    );
+  }
 });
 
 test("error response maps to typed error with code and body", async () => {
@@ -406,6 +499,113 @@ test("audit.iter follows next_cursor across pages", async () => {
   assert.deepEqual(seen, [1, 2, 3]);
   assert.equal(calls.length, 2);
   assert.equal(new URL(calls[1].url).searchParams.get("cursor"), "c2");
+});
+
+test("audit filters go as the parameter repeated, kind_group and key included", async () => {
+  const { calls, impl } = fakeFetch(
+    json({ entries: [{ id: 1 }], next_cursor: "c2" }),
+    json({ entries: [{ id: 2 }], next_cursor: null }),
+  );
+  const filters = {
+    vm: ["a,b", "c"],
+    user: ["u1", "u2"],
+    kind: ["vm.created", "vm.deleted"],
+    kind_group: "access",
+    key: ["laptop", "ci"],
+    key_id: ["k1", "k2"],
+    source_ip: ["1.2.3.4", "5.6.7.8"],
+  };
+  const seen = [];
+  for await (const entry of makeClient(impl).audit.iter(filters)) seen.push(entry.id);
+  assert.deepEqual(seen, [1, 2]);
+  for (const call of calls) {
+    const q = new URL(call.url).searchParams;
+    assert.deepEqual(q.getAll("vm"), ["a,b", "c"], "one value per item, never comma-joined");
+    assert.deepEqual(q.getAll("user"), ["u1", "u2"]);
+    assert.deepEqual(q.getAll("kind"), ["vm.created", "vm.deleted"]);
+    assert.deepEqual(q.getAll("kind_group"), ["access"]);
+    assert.deepEqual(q.getAll("key"), ["laptop", "ci"]);
+    assert.deepEqual(q.getAll("key_id"), ["k1", "k2"]);
+    assert.deepEqual(q.getAll("source_ip"), ["1.2.3.4", "5.6.7.8"]);
+  }
+  assert.equal(new URL(calls[1].url).searchParams.get("cursor"), "c2");
+});
+
+test("audit.list sends who and team when given, and iter sends them on every page", async () => {
+  const { calls, impl } = fakeFetch(
+    json({ entries: [{ id: 1 }], next_cursor: null }),
+    json({ entries: [{ id: 2 }], next_cursor: "c2" }),
+    json({ entries: [{ id: 3 }], next_cursor: null }),
+  );
+  const audit = makeClient(impl).audit;
+  await audit.list({ who: "others_on_mine", team: "platform" });
+  const first = new URL(calls[0].url).searchParams;
+  assert.equal(first.get("who"), "others_on_mine");
+  assert.equal(first.get("team"), "platform");
+  const seen = [];
+  for await (const entry of audit.iter({ who: "anyone", team: "platform" })) seen.push(entry.id);
+  assert.deepEqual(seen, [2, 3]);
+  for (const call of calls.slice(1)) {
+    const q = new URL(call.url).searchParams;
+    assert.equal(q.get("who"), "anyone");
+    assert.equal(q.get("team"), "platform");
+  }
+});
+
+test("audit.list leaves who and team out of the query when not given", async () => {
+  const { calls, impl } = fakeFetch(
+    json({ entries: [], next_cursor: null }),
+    json({ entries: [], next_cursor: null }),
+  );
+  const audit = makeClient(impl).audit;
+  await audit.list({ vm: "a" });
+  for await (const _ of audit.iter({ vm: "a" })) void _;
+  for (const call of calls) {
+    const q = new URL(call.url).searchParams;
+    assert.equal(q.has("who"), false, "who is not sent when not given");
+    assert.equal(q.has("team"), false, "team is not sent when not given");
+  }
+});
+
+test("audit.facets reads one column with q and the list's filters repeated", async () => {
+  const answer = {
+    column: "kind",
+    values: [{ value: "vm.created", count: 3, label: "VM created" }],
+    truncated: false,
+    matching: 7,
+  };
+  const { calls, impl } = fakeFetch(json(answer));
+  const got = await makeClient(impl).audit.facets("kind", {
+    q: "vm",
+    vm: ["a", "b"],
+    user: "u1",
+    kind_group: ["access", "lifecycle"],
+    key_id: "k1",
+    since: "2026-12-01T00:00:00Z",
+  });
+  assert.deepEqual(got, answer);
+  assert.equal(calls.length, 1);
+  const url = new URL(calls[0].url);
+  assert.equal(url.pathname, "/api/audit/facets");
+  const q = url.searchParams;
+  assert.equal(q.get("column"), "kind");
+  assert.equal(q.get("q"), "vm");
+  assert.deepEqual(q.getAll("vm"), ["a", "b"], "one value per item, never comma-joined");
+  assert.deepEqual(q.getAll("user"), ["u1"]);
+  assert.deepEqual(q.getAll("kind_group"), ["access", "lifecycle"]);
+  assert.deepEqual(q.getAll("key_id"), ["k1"]);
+  assert.equal(q.get("since"), "2026-12-01T00:00:00Z");
+  for (const absent of ["cursor", "limit", "kind", "key", "source_ip", "until", "who"]) {
+    assert.equal(q.has(absent), false, `${absent} is not sent when not given`);
+  }
+});
+
+test("audit.facets sends who when given", async () => {
+  const answer = { column: "user", values: [], truncated: false, matching: 0 };
+  const { calls, impl } = fakeFetch(json(answer));
+  await makeClient(impl).audit.facets("user", { who: "anyone" });
+  const q = new URL(calls[0].url).searchParams;
+  assert.equal(q.get("who"), "anyone");
 });
 
 test("vms.iter follows next_cursor across pages", async () => {

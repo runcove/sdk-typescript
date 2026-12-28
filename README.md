@@ -141,8 +141,8 @@ docs).
 VM names: `create()` without a `name` lets the server pick one. A name you
 choose must be 3-30 characters of lowercase ASCII letters, digits and hyphens,
 and must not start or end with a hyphen (`web-1`, not `Web_1`, `ab` or
-`-web`), and must not start with `pool-`, `capture-` or `oci-bootstrap-`, and must not be exactly `warpgate`; these
-are reserved for Cove's own VMs and Warpgate's admin host; a clone's `new_vm_name` and a rename's `new_name` follow the same rule. Any other name
+`-web`), and must not start with `pool-`, `capture-` or `oci-bootstrap-`, must not be exactly `warpgate`, and must not end with `-desktop`; these
+are reserved for Cove's own VMs, Warpgate's admin host and the address of a VM's desktop; a clone's `new_vm_name` and a rename's `new_name` follow the same rule. Any other name
 throws a `CoveAPIError` with `status === 400` and `code === "invalid_vm_name"`,
 before anything is created, and `err.body.name` echoes the refused name.
 
@@ -251,7 +251,12 @@ const result = await client.vms.execWithSecrets("my-vm", {
 at most 3600 (the server refuses a larger value with 400 `validation_failed`). A
 command still running at the deadline is killed, together with everything that
 stayed in its process group, and the result is `exit_code` 124 with `timed_out: true` and the
-output written before then.
+output written before then. With a `setup_tag` selector, 503 `unavailable` means the command did
+not run (run it again); 503 `setup_wipe_unconfirmed` is `SetupWipeUnconfirmedError`: the command
+ran, its output is not returned, and its setup secrets are deleted, so do not run it again
+expecting them (when the message says they are not confirmed deleted, delete them with
+`cove secret unset`). A 500 during a `setup_tag` run means the command may have run (the exec failed
+after the secrets were sent): do not run it again blindly.
 
 Live-tail the serial console the same way, via an async generator of lines:
 
@@ -260,6 +265,9 @@ for await (const line of client.vms.streamConsole("my-vm", { lines: 20 })) {
   console.log(line);
 }
 ```
+
+If the server reports that following the console was cut off, the loop gets every line sent before
+that and then throws a `CoveConnectionError` with the reason. A clean end just ends the loop.
 
 ## File transfer
 
@@ -322,7 +330,9 @@ What to rely on:
   `VmFileNotFoundError`, and a missing VM is a plain `NotFoundError`. 422
   `file_not_regular` is `FileNotRegularError`: a directory, a device, or a
   symlink anywhere in the path, since symlinks are refused and never
-  followed. 503 `unavailable` is `UnavailableError` (any endpoint's 503
+  followed. 408 `upload_stalled` is `UploadStalledError`: the upload's body
+  stopped arriving, nothing was committed, and the sender stalled, so look at
+  the sending side before trying again. 503 `unavailable` is `UnavailableError` (any endpoint's 503
   `unavailable`; here, the guest agent was lost or timed out, or it already
   has as many transfers open as it allows). Retry it. Each class extends its status class (`PermissionDeniedError`,
   `NotFoundError`, …), so existing `catch` blocks still match. A `HEAD` error
@@ -537,9 +547,12 @@ says how long is left), `{ kind: "denied", reason }` for a capacity or quota
 while the name is in its cooldown, absent when another VM holds it), and a VM
 that cannot be renamed now (`invalid_state_transition`: being created or
 deleted, or another operation is running on it) is `undefined`; retry it
-shortly. A 502 means the rename was undone and the VM keeps its name; a 503
-means it failed and was undone or is being undone in the background, so read
-the VM's name before retrying.
+shortly. A 502 with code `unavailable` means the access proxy refused and the rename
+was undone, so the VM keeps its name; a 502 or 504 with `internal_error` is a
+remote core's answer that was unreadable or never came whole, so the rename may
+have happened. A 503 means it failed and was undone or is being undone in the
+background. After a 502 with `internal_error`, a 504 or a 503, read the VM's
+name before retrying.
 
 ```ts
 import { ConflictError } from "@runcove/sdk";
@@ -570,7 +583,8 @@ seconds (`undefined` if the server sent none). The SDK **never retries**: wait
 `retryAfterSecs`, then send the request again. Do this for cleanup too: a
 `vms.delete` in a `finally` that gets a 429 must be retried, or the VM keeps
 running. `ServerError` carries `retryAfterSecs` as well, set only when a 5xx
-sent `Retry-After`.
+sent `Retry-After`. A `vms.raiseAttention` over its per-VM or per-key limit answers
+429 `rate_limited` too.
 
 ```ts
 import { RateLimitError } from "@runcove/sdk";
@@ -799,7 +813,12 @@ a team's `created_by` or a member's `added_by`. A member reads their own team's 
 `teams:write`.
 `client.vms` shares a VM with a user or a team: `listShared` (VMs others
 shared with you), `listAccess`, `grantAccess`, `revokeAccess` (`access:read` /
-`access:write`, the VM's owner or an administrator). `meta.users()` lists every
+`access:write`, the VM's owner or an administrator). A person's team VM changes
+hands in two steps: the owner (or an administrator, or an admin of the team) calls
+`offerOwner(name, { recipient })`, and the recipient reads the offer with
+`getOwnerOffer` (it includes `who_keeps_access`, everyone their user-scope
+secrets will reach) and calls `acceptOwnerOffer`, or `withdrawOwnerOffer` (the
+offerer withdraws, the recipient declines). `meta.users()` lists every
 username the server knows (`vms:read`, and over an API key an admin key, like
 `teams.list`), and `meta.openapi()` returns the server's own
 OpenAPI document, parsed.
@@ -814,6 +833,12 @@ const { user_known } = await client.vms.grantAccess("web-1", {
 // with 422 user_never_signed_in. user_known === false: bob has no account at the
 // access gateway right now; the grant applies when they next sign in.
 await client.vms.revokeAccess("web-1", "user", "bob");
+
+// Hand a team VM to another member of its team; nothing changes until they accept.
+await client.vms.offerOwner("web-1", { recipient: "carol" });
+// Carol, signed in as herself:
+const { offer, who_keeps_access } = await client.vms.getOwnerOffer("web-1");
+const { secrets_redelivery } = await client.vms.acceptOwnerOffer("web-1");
 ```
 
 Like `client.admin`, every one of these is served on the external API
@@ -837,6 +862,13 @@ does not call them:
 - `revokeSession` — not served on the bearer listener.
 - `setVmPrimaryPort` — not served on the bearer listener.
 - `updateImage` — not served on the bearer listener.
+- `getVmAttentionMessage` — not served on the bearer listener.
+- `listVmAttention` — not served on the bearer listener.
+- `recordVmDesktopOpened` — not served on the bearer listener.
+- `listMySavedViews` — not served on the bearer listener.
+- `saveMySavedView` — not served on the bearer listener.
+- `updateMySavedView` — not served on the bearer listener.
+- `deleteMySavedView` — not served on the bearer listener.
 
 ## Pagination
 
@@ -871,8 +903,8 @@ scope (`client.admin`, e.g. `admin:vms:read`, `admin:fleet:write`). A key
 holding the bare `admin` scope also satisfies any `admin:*` sub-scope. Admin
 scopes count only on a key minted with `--admin` (`admin_key: true`).
 `meta.health`, `meta.version`, `meta.openapi` are anonymous; `meta.whoami`, `meta.me`,
-`meta.meKeys`, `meta.meConnectedApps`, `meta.sessions`, `meta.signIns`, `meta.cliStatus` require
-only a valid bearer token (no specific scope).
+`meta.meKeys`, `meta.meConnectedApps`, `meta.sessions`, `meta.signIns`, `meta.cliStatus`,
+`meta.quotaHistory` require only a valid bearer token (no specific scope).
 
 ### What this credential may do: `meta.me()` and `hasScope`
 
@@ -903,7 +935,7 @@ Revoking one is not offered to an API key.
 - **202** — `vms.create`, `vms.delete` (usually), `webhooks.replayDelivery`: accepted, runs in the background.
 - **404-over-403** — most per-resource endpoints collapse "exists but not yours" into the same 404 as "doesn't exist".
 - **503 `feature_disabled`** — every `client.secrets` method, when `[secrets] enabled = false`; `client.webhooks` mutations, when `[webhooks] enabled = false`.
-- **429 `rate_limited`** — any method, when this source IP is over the bearer listener's per-IP budget (default 30 requests per second): `RateLimitError` with `retryAfterSecs`. Retry after it; the SDK does not.
+- **429 `rate_limited`** — any method, when this source IP is over the bearer listener's per-IP budget (default 30 requests per second), or a `vms.raiseAttention` is over its per-VM or per-key limit: `RateLimitError` with `retryAfterSecs`. Retry after it; the SDK does not.
 - **503 `unavailable` "file transfer busy"** — the file-transfer API's per-person cap: one person (a user, across their sessions and personal keys, or a team key's team) may have 4 uploads or downloads, and 8 file stats, in flight on a host; one more is refused at once, with no `Retry-After`. Retry when one of your transfers finishes. It throws `UnavailableError`.
 - **426 `CLI_TOO_OLD`** — any method, when the server no longer speaks this SDK's API version: `UpgradeRequiredError` (see "Versions").
 - **409 `vm_name_taken`** — `vms.create`, `vms.clone`, `vms.rename`: the name is held by a live VM or is in its cooldown after a delete or rename (`createConflict().retryAfterSecs`).

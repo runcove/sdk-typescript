@@ -11,6 +11,82 @@ tags, and Cove server releases no longer carry the SDK.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-27
+
+### Added
+
+- **A quota's history.** `client.meta.quotaHistory({ scope, id, days })` calls `GET /api/quotas/history` and returns one quota's highest memory and disk use on each of the last 30 or 90 days, each with its limit when that peak was first reached, and the changes to its limits. It needs a server that speaks API version 15 or later.
+- **Activity records in words.** A record of `GET /api/audit` has an optional `words` (who, what, how, with which key), and `who` takes `self`. `COVE_API_VERSION` is 16.
+- **The administrator's list of VMs says when a maximum lifetime ends.** `AdminVmSummary` has `max_life_expires_in_secs`.
+- **Changing a webhook's secret says when the old one ends.** `RotateWebhookSecretResponse` has `old_secret_until`, the same as `rotated_at` where the server has no grace period and absent from an older server.
+- **An admin sees which VMs on worker hosts have an address the main server can't confirm.** The host state gains an optional `vm_addresses`. It is absent from an older server.
+- **`HealthResponse` has an optional `unknown_port_drop` field**: whether the server drops frames from unknown ports on its bridge (`state`), and which `ports`. It is absent from an older server.
+- **`admin.drainHost` takes `max_budget_secs`**, the most the drain's deadline may grow to for the VMs it finds.
+- **An admin sees whether a worker could check the address its peers sign in from.** `PeerGuardEntry` gains an optional `sign_in_address`: `checked` or `not_checked`. Take an answer without it as `not_checked`.
+- **An admin sees whether the table that keeps VMs off the link between hosts holds.** The host state gains an optional `peer_guard`: the host, its state, since when, and the reason when it is not known to be in force. It is absent from an older server.
+- **`stopped_because` says when Cove cut a stopped VM's power**, on the VM's detail and its rows in the
+  lists. The answer of `vms.stop` has `stop_timeout_secs`, the time the VM gets to shut down.
+
+### Changed
+
+- **The documentation of a create's `host` names who may set it: administrators, and accounts the server's administrator has listed in `[auth] choose_host_users`.** The user purge's documentation says that a name on that list is refused. No type or call changes.
+- **`vms.setPortPublic()` returns the server's answer,** so you see its `warnings`, such as a port made private that may still be open at the gateway; `undefined` means an older server that cannot say.
+
+### Fixed
+
+- **`vms.streamConsole()` throws when the console stream was cut off.** It used to stop as if the stream had ended normally. You now get every line sent before the cut, then a `CoveConnectionError` with the server's reason; a clean end still ends without an error.
+- **Aborting a running `vms.exec`, an event stream or a file download works every time.** In Node, once a garbage collection had run, aborting the `signal` did nothing: the pending read never settled, the connection stayed open and the command ran on in the VM. The read now rejects with the abort error and the connection closes.
+
+### Docs
+
+- **The examples `code-execution.ts` and `file-processing.ts` no longer suggest running code you don't trust.** The first is now called "Code per request": a fresh VM for each piece of your own code. Only run code you trust in these VMs.
+
+## [0.7.0] - 2026-12-24
+
+### Added
+
+- **`VmDetail` has an optional `network_policy_warnings` field.** It is a list of plain sentences, one for each thing in the VM's stored network policy that is never in force (on a Mac, under an allowlist, rules naming port 53 or 853), and absent when there is nothing to say.
+- **A stalled file upload raises `UploadStalledError`.** The host answers 408 `upload_stalled` when the request body stops arriving; the error is a `CoveAPIError` of its own, exported from the package, and nothing was committed, but the sender stalled, so look at the sending side before trying the upload again.
+- **`VmSummary` has an optional `reach` field** (`yours`, `shared` or `team`), sent by `listVms` with `include=team`.
+- **`client.audit.facets` sends `who`** (`me`, `others_on_mine` or `anyone`), so the counts can be of what others did to your VMs as well as your own records.
+- **`client.audit.facets(column, params)` lists the values one audit column takes, each with its count.** It takes the filters of `client.audit.list` plus `q`, and wraps `GET /api/audit/facets`.
+- **`client.audit.list` and `iter` take one value or an array for each filter, and add `kind_group` and `key`.** `vm`, `user`, `kind`, `kind_group`, `key`, `key_id` and `source_ip` each match any of the values given; a single string still works as before.
+- The generated client carries the owner offer and accept routes.
+- **`VmDetail` gains an optional `membership_only_permissions`**: the permissions the caller holds only as a member of the VM's team, which a change of the VM's auto-pause policy refuses. Absent for everyone else and from an older server.
+- **`client.vms.raiseAttention(name, { reason })`, `client.vms.getAttention(name)` and `client.vms.clearAttention(name)` raise, read and clear a VM's "needs a person" signal.** Raising and clearing need the `attention:write` scope; reading says whether the signal is up and since when, never its text. `getVmAttentionMessage` and `listVmAttention` join the README's list of operations the bearer listener does not serve.
+- The clone response has `warnings`: which tags of the source, by key, the clone was made without because the caller may not set them on it. Absent when there are none.
+- **`admin.purgeUser(username, { dry_run })` deletes an offboarded person's leftover records.** It answers the rows deleted per table and `left_in_place`, what a purge keeps (the audit log, the person's name as the actor on other records, and the service keys that were bound to them); a dry run counts them and deletes nothing.
+- **The generated types for a VM's desktop** (`VmDesktop` with its state, failure and control enums, and `SetVmDesktopRequest`), and the `desktop_not_supported` error code. The methods that call it come later.
+- **The generated type of a VM's address listing has `desktop_url`**, the VM's desktop address when it has one (sign-in only). No call changes.
+- **The generated types for `recordVmDesktopOpened`**, the web app's session-only route that records a person opening a VM's desktop. An API key cannot call it.
+- **An admin sees which host holds a VM.** `AdminVmSummary` and `VmDetail` gain an optional `host` (`local` or the worker's name). Only an administrator's read carries it, and it is absent from an older server or from a control host that has no name for the VM's worker.
+- **The team VM listing.** `teams.vms(name, params?)` calls `listTeamVms` (`GET /api/teams/{name}/vms`) and returns a `TeamVmPage`: one page of the team's VMs (`TeamVm` rows) with the team's quota, for a live member of the team or an administrator. It takes the `state`, `tag`, `limit` and `cursor` filters of `vms.list` (type `ListTeamVmsParams`).
+- **The trust policy types**, for the CI trust policies an administrator manages.
+- **The attention calls and types**, for raising and clearing a VM's "needs a person" signal.
+- The client can offer a team VM to another member of its team, read the offer, withdraw it and accept it: `vms.offerOwner`, `vms.getOwnerOffer`, `vms.withdrawOwnerOffer` and `vms.acceptOwnerOffer`.
+- **`TeamVm` has `current_vcpus` and `current_memory_mb`**, the vCPUs and memory a team's VM has now and what the team's quota charges.
+- **`TeamSummary` has an optional `member_rights`, whether the server lets a team's own admin make or unmake team admins.**
+- **The sign-ins list.** `meta.signIns()` calls `listMySignIns` (`GET /api/me/signins`) and returns `SignInSummary` rows (how a CLI sign-in was made, `via`, and a device link's `from_address`). Revoking one (`revokeMySignIn`, `revokeAllMySignIns`) is not served on the bearer listener, so the SDK has no call for it.
+
+### Changed
+
+- **`vms.stop()` resolves to the server's answer, a `StopVmAnswer`, instead of `undefined`.** `schedules_deletion` is true when the stop deletes the VM (it is set to be deleted when it stops and you may delete it), with a sentence in `message`. A server that predates the answer replies with an empty 202, which reads as `{ schedules_deletion: false }`.
+- **The TypeScript types of `setVmTag`'s and `acceptVmOwnerOffer`'s errors list 422, and `cloneVm`'s says when a clone gets it for its secrets.** The server answers it when the VM runs on another host which may not be given the stored secrets that a `project` tag, the accept or the clone would bring there.
+- **The package's publish workflow builds the package from the release tag's own checkout.** The build job installs from `package-lock.json` alone (`npm ci --ignore-scripts`) in a Node image pinned by digest (no toolchain download), and packs the tarball; a second job, the only one with `id-token: write`, publishes that exact file (its sha256 checked) to npm with a provenance statement. Every action is pinned by commit sha.
+- **`AuditFacets` has `rows_capped`.** True when the activity facets read matched more than 100,000 rows and counted only the newest of them.
+- **`COVE_API_VERSION` is 14, the API version of cove v0.65.0.** The SDK sends it on every request, and an older server still serves it.
+
+### Fixed
+
+- **A malformed key or ticket is refused when the client is created.** A space, a line break or a character that is not visible ASCII inside it throws `CoveConfigError`, where the first call used to fail with a bare `TypeError` or a 401. Whitespace around it is dropped.
+- **`client.audit.list` and `iter` now send `who` and `team`.** They were accepted by the types but left off the request, so `who` (`me`, `others_on_mine` or `anyone`) and a team's name never narrowed the read.
+
+### Security
+
+- **The TypeScript SDK's build tooling no longer resolves a `semver` with a range-parsing advisory.** `semver` goes from 7.8.4 to 7.8.6 in the development dependencies, through an override until `@hey-api/shared` takes the fixed release; the published package is unchanged.
+- **The TypeScript SDK's build tooling no longer resolves a `ws` that lets a peer exhaust memory with unbounded automatic pong responses.** `ws` goes from 8.22.0 to 8.23.1 in the development dependencies; the published package is unchanged.
+- **The TypeScript SDK's build tooling no longer resolves a `cross-spawn` with a Windows batch-file command injection advisory.** `cross-spawn` goes from 7.0.6 to 7.1.0 in the development dependencies; the published package is unchanged.
+
 ## [0.6.0] - 2026-11-24
 
 ### Fixed

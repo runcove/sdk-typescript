@@ -22,7 +22,7 @@ export class CoveError extends Error {
  */
 export class CoveConfigError extends CoveError {}
 
-/** The server could not be reached. */
+/** The server could not be reached, or a stream broke or was cut off. */
 export class CoveConnectionError extends CoveError {}
 
 /**
@@ -86,7 +86,7 @@ export class CoveAPIError extends CoveError {
       if (typeof b.code === "string") code = b.code;
       else if (typeof b.error === "string") code = b.error;
       // Admission/quota denials (`DenyReason`, the platform's most common
-      // 409) serialize tagged on `code` (`cove-core/src/capacity/types.rs`),
+      // 409) serialize tagged on `code` (`cove-core-api/src/capacity/types.rs`),
       // like every other error body, so no `reason` fallback is needed.
       if (typeof b.message === "string") message = b.message;
       else if (typeof b.error === "string") message = b.error;
@@ -331,6 +331,14 @@ export class FileNotRegularError extends ValidationError {}
  */
 export class UploadStalledError extends CoveAPIError {}
 /**
+ * 503 `setup_wipe_unconfirmed` — a `setup_tag` exec ran its command, but the
+ * guest did not confirm that the setup secrets were wiped. The command's
+ * output is not returned, the secrets are already deleted from the host, and
+ * the host retries their removal from the VM. Not a retry: running the command
+ * again would run it without those secrets.
+ */
+export class SetupWipeUnconfirmedError extends CoveAPIError {}
+/**
  * 503 `unavailable` — something the operation depends on is not available
  * right now; the message says what. For file transfer: the guest agent
  * connection was lost or timed out, or the guest already has as many
@@ -388,5 +396,6 @@ const CODE_MAP: Partial<Record<string, [number, typeof CoveAPIError]>> = {
   file_not_found: [404, VmFileNotFoundError],
   file_not_regular: [422, FileNotRegularError],
   upload_stalled: [408, UploadStalledError],
+  setup_wipe_unconfirmed: [503, SetupWipeUnconfirmedError],
   unavailable: [503, UnavailableError],
 };

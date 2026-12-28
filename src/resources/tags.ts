@@ -62,7 +62,8 @@ export class TagsResource {
   }
 
   /**
-   * Attribute a VM to a team. Scope: `vms:write`.
+   * Attribute a VM to a team. Scope: `access:write`, and a person (a session or a
+   * personal key; a team key, a service key or a connected app gets the 404 for an unknown VM).
    * The VM owner must already be a member of the target team (else 403).
    */
   setTeam(name: string, team: string, overrides: RequestOverrides = {}): Promise<void> {
@@ -73,7 +74,10 @@ export class TagsResource {
     });
   }
 
-  /** Detach a VM from its team (idempotent). Scope: `vms:write`. */
+  /**
+   * Detach a VM from its team (idempotent). Scope: `access:write`, and a person, as
+   * `setTeam`. A VM owned by a team cannot be detached (422).
+   */
   unsetTeam(name: string, overrides: RequestOverrides = {}): Promise<void> {
     return this.http.request<void>("DELETE", apiPath`/api/vms/${name}/team`, overrides);
   }

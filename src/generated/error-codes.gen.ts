@@ -66,6 +66,11 @@ export const ERROR_CODES = [
   "file_too_large",
   "guest_disk_full",
   "upload_stalled",
+  "setup_wipe_unconfirmed",
   "client_address_denied",
   "origin_not_trusted",
+  "desktop_not_supported",
+  "desktop_disabled",
+  "needs_browser",
+  "single_sign_on_needed",
 ] as const satisfies readonly ErrorCode[];

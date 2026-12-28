@@ -20,6 +20,7 @@ import {
   PayloadTooLargeError,
   PermissionDeniedError,
   ServerError,
+  SetupWipeUnconfirmedError,
   UnavailableError,
   UploadStalledError,
   ValidationError,
@@ -311,6 +312,7 @@ test("unit_files_download_errors_map_to_file_error_classes_by_code", async () =>
     [404, "vm_not_found", NotFoundError],
     [503, "unavailable", UnavailableError],
     [408, "upload_stalled", UploadStalledError],
+    [503, "setup_wipe_unconfirmed", SetupWipeUnconfirmedError],
   ];
   for (const [status, code, Klass] of cases) {
     const { impl } = fakeFetch(apiError(status, code));
@@ -327,6 +329,10 @@ test("unit_files_error_classes_extend_their_status_class", () => {
   assert.ok(new VmFileNotFoundError(404, "m") instanceof NotFoundError);
   assert.ok(new UnavailableError(503, "m") instanceof ServerError);
   assert.ok(new UploadStalledError(408, "m") instanceof CoveAPIError);
+  // Not a retry: it is no ServerError, and not the retryable UnavailableError.
+  assert.ok(new SetupWipeUnconfirmedError(503, "m") instanceof CoveAPIError);
+  assert.ok(!(new SetupWipeUnconfirmedError(503, "m") instanceof ServerError));
+  assert.ok(!(new SetupWipeUnconfirmedError(503, "m") instanceof UnavailableError));
 });
 
 // ---------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A file-processing job: copy a batch of input files into a throwaway VM, run the
 // processing there (here, totalling order quantities with awk, where your own converter
-// or an untrusted tool would go), and read the result back with `vms.files`. Nothing the job runs touches
+// would go), and read the result back with `vms.files`. Nothing the job runs touches
 // your machine, and the VM is deleted at the end.
 //
 //   COVE_URL=http://127.0.0.1:8090 COVE_TOKEN=cvk_... node examples/file-processing.ts

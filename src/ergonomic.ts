@@ -26,11 +26,13 @@ import type {
   DrainHostData,
   ExecRequestDto as GeneratedExecRequestDto,
   GetHostTelemetryData,
+  GetQuotaHistoryData,
   GetVmConsoleData,
   ListAllVmsData,
   ListAnyCheckpointsData,
   ListApiKeysData,
   ListAuditData,
+  ListAuditFacetsData,
   ListTeamVmsData,
   ListVmCheckpointsData,
   ListVmEventsData,
@@ -126,6 +128,8 @@ export type ApiScope =
   | "teams:write"
   | "audit:read"
   | "keys:manage"
+  /** Raise or clear a VM's needs-a-person signal. Never in a default key. */
+  | "attention:write"
   /**
    * Create a VM with nested virtualisation (`nested_virt: true` on
    * `POST /vms`), or clone a VM that has it, as a person in the server's
@@ -331,8 +335,30 @@ export type LifecycleStreamEvent =
 // Query-parameter bags (aliases of the generated per-operation query types)
 // ---------------------------------------------------------------------------
 
-/** Query of `client.audit.list` / `iter`. `vm` is a VM **UUID**, not a name. */
-export type AuditListParams = NonNullable<ListAuditData["query"]>;
+type AuditQuery = NonNullable<ListAuditData["query"]>;
+type AuditListFilter = "vm" | "user" | "kind" | "kind_group" | "key" | "key_id" | "source_ip";
+
+/**
+ * Query of `client.audit.list` / `iter`. Each list filter takes one value or
+ * several (sent as the parameter repeated), matching any of them.
+ */
+export type AuditListParams = Omit<AuditQuery, AuditListFilter> & {
+  [K in AuditListFilter]?: string | string[];
+};
+
+type AuditFacetsQuery = NonNullable<ListAuditFacetsData["query"]>;
+
+/**
+ * Query of `client.audit.facets`, apart from the column: the filters of
+ * `client.audit.list` (each one value or several) plus `q`, a substring of a
+ * value or its label. No cursor or limit.
+ */
+export type AuditFacetsParams = Omit<AuditFacetsQuery, "column" | AuditListFilter> & {
+  [K in AuditListFilter]?: string | string[];
+};
+
+/** Query of `client.meta.quotaHistory`: whose quota, and the window (`30`, the default, or `90` days). */
+export type QuotaHistoryParams = GetQuotaHistoryData["query"];
 
 /** Query of the checkpoint listings (`listForVm`, `listAll` and their `iter*`). */
 export type ListCheckpointsParams = NonNullable<ListVmCheckpointsData["query"]>;
@@ -403,5 +429,8 @@ export type ListAllVmsParams = NonNullable<ListAllVmsData["query"]>;
  */
 export type ListAnyCheckpointsParams = NonNullable<ListAnyCheckpointsData["query"]>;
 
-/** Query of `client.admin.drainHost`: `budget_secs` bounds the whole drain. */
+/**
+ * Query of `client.admin.drainHost`: `budget_secs` bounds the whole drain, and
+ * `max_budget_secs` lets that bound grow with the number of VMs.
+ */
 export type DrainHostParams = NonNullable<DrainHostData["query"]>;

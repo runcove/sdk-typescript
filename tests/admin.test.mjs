@@ -87,10 +87,10 @@ test("admin.drainHost posts to /api/admin/drain with an optional budget", async 
   const reply = { budget_secs: 30, attempted: 2, succeeded: 2, failed: 0, timed_out: 0, targets: [] };
   const { calls, impl } = fakeFetch(json(reply));
   const client = makeClient(impl);
-  const out = await client.admin.drainHost({ budget_secs: 30 });
+  const out = await client.admin.drainHost({ budget_secs: 30, max_budget_secs: 900 });
   assert.equal(calls[0].init.method, "POST");
   assert.equal(pathOf(calls[0]), "/api/admin/drain");
-  assert.deepEqual(queryOf(calls[0]), { budget_secs: "30" });
+  assert.deepEqual(queryOf(calls[0]), { budget_secs: "30", max_budget_secs: "900" });
   assert.equal(calls[0].init.body, undefined);
   assert.deepEqual(out, reply);
   // No budget: no query at all, so the host's configured budget applies.

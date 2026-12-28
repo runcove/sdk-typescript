@@ -32,6 +32,7 @@ export {
   VmFileNotFoundError,
   FileNotRegularError,
   UploadStalledError,
+  SetupWipeUnconfirmedError,
   UnavailableError,
   DownloadTruncatedError,
   ERROR_CODES,

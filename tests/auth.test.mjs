@@ -42,6 +42,23 @@ test("two credentials throw", () => {
   assert.throws(() => resolveAuth({ token: "a", ticket: "b" }), /exactly one/);
 });
 
+test("a credential no header can carry is refused without quoting it", async () => {
+  for (const Strategy of [BearerAuth, TicketAuth]) {
+    const headers = await appliedHeaders(new Strategy(" \tcvk_secret\r\n"));
+    assert.match(headers.get("Authorization"), /^\w+ cvk_secret$/);
+    for (const bad of ["cvk_sec\nret", "cvk_sec ret", "cvk_sec\0ret", "cvk_sec\x7fret", "cvk_secrét"]) {
+      assert.throws(
+        () => new Strategy(bad),
+        (err) =>
+          err instanceof CoveConfigError &&
+          err.message.startsWith(Strategy.name) &&
+          !inspect(err).includes("cvk_"),
+      );
+    }
+    assert.throws(() => new Strategy(" \n"), /non-empty/);
+  }
+});
+
 test("empty token throws", () => {
   assert.throws(() => resolveAuth({ token: "" }), /non-empty/);
 });

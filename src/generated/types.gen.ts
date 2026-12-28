@@ -8,6 +8,11 @@ export type ClientOptions = {
 };
 
 export type AddMemberRequest = {
+    /**
+     * The role the person joins in: `member`, `admin` or `viewer`. Absent
+     * means `member`.
+     */
+    role?: string | null;
     username: string;
 };
 
@@ -57,10 +62,22 @@ export type AdminBulkVmRequest = {
  */
 export type AdminBulkVmResponse = {
     attempted: number;
+    /**
+     * Names left out because two hosts claimed them and the record did not
+     * settle it: only that VM is missing from `targets` and was not touched;
+     * the host's other VMs are in `targets` and were acted on. Omitted when no
+     * name was disputed.
+     */
+    disputed_names?: Array<DisputedName>;
     dry_run: boolean;
     failed: number;
     include_pool?: boolean;
     scope: AdminBulkScope;
+    /**
+     * Worker hosts left out because they did not answer: their VMs were not
+     * listed, so none is in `targets` and none was touched. Omitted when every host answered.
+     */
+    skipped_hosts?: Array<string>;
     succeeded: number;
     targets: Array<AdminBulkVmTarget>;
 };
@@ -102,6 +119,13 @@ export type AdminCheckpointSummary = {
      * When the checkpoint was started (RFC 3339, UTC).
      */
     created_at: string;
+    /**
+     * The worker host holding the checkpoint: an orphan held on a worker (its
+     * VM deleted there) or a checkpoint of a VM on a worker; absent for one on
+     * the answering host. A worker that did not answer leaves its checkpoints
+     * listed from the answering host's record, with `size_bytes` `0`.
+     */
+    host?: string | null;
     orphaned?: boolean;
     owner_username: string;
     size_bytes?: number;
@@ -130,11 +154,23 @@ export type AdminDrainResponse = {
      */
     attempted_vms: Array<DrainVmDto>;
     budget_secs: number;
+    /**
+     * Names left out because two hosts claimed them and the record did not
+     * settle it: only that VM is missing from `targets` and was not stopped;
+     * the host's other VMs are in `targets` and were stopped. Omitted when no
+     * name was disputed.
+     */
+    disputed_names?: Array<DisputedName>;
     failed: number;
     /**
      * Hibernated VMs the drain found and left alone. Reported only.
      */
     hibernated: Array<DrainVmDto>;
+    /**
+     * Worker hosts left out because they did not answer: their VMs were not
+     * listed, so none is in `targets` and none was stopped. Omitted when every host answered.
+     */
+    skipped_hosts?: Array<string>;
     succeeded: number;
     targets: Array<DrainTarget>;
     timed_out: number;
@@ -206,6 +242,7 @@ export type AdminHostStateResponse = {
      * `GET /admin/checkpoints[?orphaned=true]` closes.
      */
     orphaned_checkpoint_count: number;
+    peer_guard?: null | PeerGuardEntry;
     /**
      * Requests the external listener refused this process, per (route
      * group, reason): an address its `allow`/`deny` lists refuse, or a
@@ -220,6 +257,7 @@ export type AdminHostStateResponse = {
     snapshot_images: Array<SnapshotImageUsage>;
     snapshot_last_reap?: null | SnapshotReapSummary;
     ttl_pending_count: number;
+    vm_addresses?: null | VmAddressCheck;
 };
 
 /**
@@ -315,9 +353,20 @@ export type AdminRetimeoutResponse = {
         [key: string]: number;
     };
     changed: Array<AdminRetimeoutVm>;
+    /**
+     * Names left out because two hosts claimed them and the record did not
+     * settle it: only that VM was not counted or retimed; the host's other
+     * VMs were. Omitted when no name was disputed.
+     */
+    disputed_names?: Array<DisputedName>;
     dry_run: boolean;
     from_secs?: number | null;
     skipped_custom: Array<AdminRetimeoutVm>;
+    /**
+     * Worker hosts left out because they did not answer: their VMs were not
+     * listed, so none was counted or retimed. Omitted when every host answered.
+     */
+    skipped_hosts?: Array<string>;
     target_secs: number;
     /**
      * Named `total_auto_suspend` until the 2026-07 terminology rename. The alias lets a current
@@ -398,8 +447,20 @@ export type AdminUserSummary = {
 export type AdminVmSummary = {
     created_at: string;
     degraded?: boolean;
+    /**
+     * The host the VM is recorded on: `local` for the control host's own
+     * core, else the worker's name. Absent when the server does not name one
+     * (an older server, or a control host that holds no VMs of its own and
+     * has no name for its worker).
+     */
+    host?: string | null;
     image: string;
     last_activity_at?: string | null;
+    /**
+     * Seconds until the `max_lifetime_secs` cap expires; `None` if disabled.
+     * The same as in the VM's own detail.
+     */
+    max_life_expires_in_secs?: number | null;
     owner?: string | null;
     state: VmState;
     /**
@@ -467,6 +528,55 @@ export type ApiError = {
 };
 
 /**
+ * One VM with a live signal, as the list shows it: no text.
+ */
+export type AttentionListEntry = {
+    raised_at: string;
+    vm_name: string;
+};
+
+/**
+ * A signal with its text and who raised it: what the web app's card shows.
+ * Read only through [`CoveService::read_attention`], never on the key
+ * listener.
+ */
+export type AttentionMessage = {
+    expires_at: string;
+    /**
+     * The key's id (`app_...` for a connected app).
+     */
+    key_id: string;
+    /**
+     * The key's label (a connected app's name); empty when none is known.
+     */
+    key_label: string;
+    raised_at: string;
+    /**
+     * The owner of the key that raised it.
+     */
+    raised_by: string;
+    /**
+     * The agent's line, untrusted: show it as escaped plain text.
+     */
+    reason: string;
+};
+
+/**
+ * What the key listener and the VM page's list may show of a signal: that it
+ * is raised, and since when. Never the text.
+ */
+export type AttentionStatus = {
+    /**
+     * Whether the VM has a live "needs a person" signal.
+     */
+    needs_a_person: boolean;
+    /**
+     * When it was first raised (RFC 3339); absent when `needs_a_person` is false.
+     */
+    raised_at?: string | null;
+};
+
+/**
  * A single persisted audit log entry, as returned by the query API.
  */
 export type AuditEntry = {
@@ -499,16 +609,127 @@ export type AuditEntry = {
      * 018) deserializes to `None`.
      */
     sudo_satisfied?: boolean | null;
+    /**
+     * The name of the team the VM was charged to when the row was written,
+     * present only when the reader may read that team (a member of it, or a
+     * Cove admin). Absent for a row with no team, and for a team the reader
+     * cannot read: the two look alike.
+     */
+    team?: string | null;
     vm_id?: string | null;
     vm_name?: string | null;
+    words?: null | AuditWords;
+};
+
+/**
+ * A column whose values can be counted.
+ */
+export type AuditFacetColumn = 'vm' | 'user' | 'kind' | 'key' | 'time';
+
+/**
+ * One value of a column and how many rows it would show.
+ */
+export type AuditFacetValue = {
+    count: number;
+    /**
+     * A name to show instead of `value` when one is known and readable.
+     */
+    label?: string | null;
+    /**
+     * What the filter parameter takes: a VM id, a username, an event kind, a
+     * key id, or for `time` one of `24h`, `7d`, `any`.
+     */
+    value: string;
+};
+
+/**
+ * A column's values, most rows first (then by value), at most
+ * [`MAX_FACET_VALUES`].
+ */
+export type AuditFacets = {
+    column: AuditFacetColumn;
+    /**
+     * How many rows the list shows under all the filters, the column's own
+     * included; at most [`AUDIT_FACET_MAX_ROWS`] (the newest rows are
+     * counted). `rows_capped` is judged without the column's own filter, so
+     * a capped read can still show fewer than that here.
+     */
+    matching?: number;
+    /**
+     * The values' counts are over the newest [`AUDIT_FACET_MAX_ROWS`] rows
+     * that match every filter but the column's own; older rows are not counted.
+     */
+    rows_capped?: boolean;
+    /**
+     * More values existed than were returned.
+     */
+    truncated?: boolean;
+    values: Array<AuditFacetValue>;
 };
 
 /**
  * A page of audit entries with an optional cursor pointing to the next page.
  */
 export type AuditPage = {
+    /**
+     * `true` when this page may lack activity, because a host's latest
+     * activity could not be read or a worker host's own history is not read
+     * yet. It names no host: an administrator reads which in `hosts_behind`
+     * and `hosts_unserved`, anyone else gets only this. A page from a daemon
+     * that predates the field reads as `false`.
+     */
+    activity_incomplete?: boolean;
     entries: Array<AuditEntry>;
+    /**
+     * Hosts whose latest activity this page may lack, because Cove could not
+     * read it. Empty when every host is read up to date. A page from a daemon
+     * that predates the field reads as empty.
+     */
+    hosts_behind?: Array<HostBehind>;
+    /**
+     * Worker hosts whose own event log Cove does not read yet, so a VM on
+     * one shows only what Cove recorded itself. Not a failure: nothing is
+     * behind and nothing will catch up until workers serve their logs. A page
+     * from a daemon that predates the field reads as empty.
+     */
+    hosts_unserved?: Array<string>;
     next_cursor: string | null;
+};
+
+/**
+ * One audit row in words, for the person who reads it. Any of these texts may change at any
+ * time, in any release: show them to people, and let programs use the row's own fields.
+ */
+export type AuditWords = {
+    /**
+     * The key it was done with, by its short id, or else what `via` says; null when the row says
+     * nothing.
+     */
+    key: string | null;
+    /**
+     * "personal key" or "team key"; null when it was not done with a key.
+     */
+    key_note: string | null;
+    /**
+     * The label of the kind's group ("Lifecycle"); null for a kind in no group.
+     */
+    kind_group: string | null;
+    /**
+     * How it was done ("web session", "API key 7c19e2a4…"); null when the row says nothing.
+     */
+    via: string | null;
+    /**
+     * What was done ("stopped it"); a kind without words of its own reads as its name.
+     */
+    what: string;
+    /**
+     * Who did it: "you", a username, "team key", "actor purged" or "the system".
+     */
+    who: string;
+    /**
+     * The reader did it themselves.
+     */
+    who_is_you: boolean;
 };
 
 /**
@@ -760,7 +981,8 @@ export type CloneRequest = {
      * characters of lowercase ASCII letters, digits and hyphens, not starting
      * or ending with a hyphen, and not starting with the reserved `pool-`,
      * `capture-` or `oci-bootstrap-` prefixes, and not exactly the reserved
-     * name `warpgate`. Any other name is refused with 400 `invalid_vm_name`.
+     * name `warpgate`, and not ending with `-desktop`. Any other name is
+     * refused with 400 `invalid_vm_name`.
      */
     new_vm_name: string;
     /**
@@ -786,12 +1008,20 @@ export type CloneRequest = {
 
 /**
  * POST /vms/{source}/clone response body: the new VM's detail + the
- * agent-reported SSH host-key fingerprints (pinned into Warpgate known-hosts
- * on registration so the first SSH sees no TOFU prompt).
+ * agent-reported SSH host-key fingerprints of a clone made on this host
+ * (empty for a clone a worker made). They are handed to the caller as they
+ * came and printed by the CLI; the service does not use them to pin
+ * anything (the host-key pin is a scan through Warpgate).
  */
 export type CloneResponse = {
     fingerprints: Array<string>;
     new_vm: VmDetail;
+    /**
+     * Things the person should know about the clone, which went ahead
+     * anyway: the keys of the source's tags it was made without, because
+     * the caller may not set them on it. Absent when there are none.
+     */
+    warnings?: Array<string>;
 };
 
 /**
@@ -938,6 +1168,16 @@ export type CreateVmRequest = {
      * and charges quota against the requested size.
      */
     disk_size_gb?: number | null;
+    /**
+     * Create the VM on this named host (`local` is the control host).
+     * Administrators, and accounts the server's administrator has listed in
+     * `[auth] choose_host_users`, only (anyone else is refused 403
+     * `admin_required`); an unknown host is a 422, which lists the hosts to
+     * an administrator only, and a host with no room is refused 503
+     * `capacity_exhausted`, never moved to another host. Absent, the server
+     * picks the host with room. Additive, backward-compatible.
+     */
+    host?: string | null;
     image?: string | null;
     /**
      * Secrets to inject after VM creation succeeds. Older
@@ -971,8 +1211,9 @@ export type CreateVmRequest = {
      * not start or end with a hyphen, and must not start with `pool-`,
      * `capture-` or `oci-bootstrap-`, which are reserved for VMs Cove keeps
      * ready in advance, its saved-state capture VMs and its image-build VMs;
-     * and must not be exactly `warpgate`, Warpgate's admin host. Any other
-     * name is refused with 400 `invalid_vm_name`.
+     * and must not be exactly `warpgate`, Warpgate's admin host, and must
+     * not end with `-desktop`, which is reserved for the address of a VM's
+     * desktop. Any other name is refused with 400 `invalid_vm_name`.
      */
     name?: string | null;
     /**
@@ -1144,22 +1385,54 @@ export type DenyReason = {
     code: 'team_vcpu_quota_exceeded';
     limit: number;
     requested: number;
+    /**
+     * The team the refusal is about. Absent from servers that predate it.
+     */
+    team?: string | null;
     used: number;
 } | {
     code: 'team_ram_quota_exceeded';
     limit_mb: number;
     requested_mb: number;
+    /**
+     * The team the refusal is about. Absent from servers that predate it.
+     */
+    team?: string | null;
     used_mb: number;
 } | {
     code: 'team_vm_count_quota_exceeded';
     current: number;
     max: number;
+    /**
+     * The team the refusal is about. Absent from servers that predate it.
+     */
+    team?: string | null;
 } | {
     code: 'team_disk_quota_exceeded';
     limit_gb: number;
     requested_gb: number;
+    /**
+     * The team the refusal is about. Absent from servers that predate it.
+     */
+    team?: string | null;
     used_gb: number;
 };
+
+/**
+ * Who holds the desktop's keyboard and mouse.
+ */
+export type DesktopControl = 'none' | 'person' | 'returning';
+
+/**
+ * Why a desktop is `failed`: a closed set, never text. What the in-VM helper
+ * printed is not carried here, in a message or anywhere else in the status.
+ */
+export type DesktopFailure = 'start_failed' | 'stop_failed' | 'timed_out' | 'vm_unreachable' | 'viewer_failed' | 'internal';
+
+/**
+ * Where a VM's desktop stands.
+ */
+export type DesktopState = 'off' | 'starting' | 'on' | 'stopping' | 'failed';
 
 /**
  * Summary of data-disk space.
@@ -1172,6 +1445,24 @@ export type DiskCapacity = {
 };
 
 export type DiskFormat = 'qcow2' | 'raw';
+
+/**
+ * A VM name an admin bulk call or retimeout left out because two hosts
+ * claimed it and the record did not settle which one holds it. Only that
+ * entry on `host` was left out: the host's other VMs were listed and acted
+ * on like any other, unlike a host in `skipped_hosts`, none of whose VMs was
+ * touched.
+ */
+export type DisputedName = {
+    /**
+     * The host whose entry for the name was dropped.
+     */
+    host: string;
+    /**
+     * The VM name that was left out.
+     */
+    name: string;
+};
 
 export type DrainTarget = {
     error?: string | null;
@@ -1234,7 +1525,7 @@ export type EnableUserResponse = {
  * `snake_case`, `<subject>_<condition>`: the subject is
  * the thing that went wrong, not the endpoint.
  */
-export type ErrorCode = 'validation_failed' | 'internal_error' | 'resource_not_found' | 'unavailable' | 'rate_limited' | 'database_unavailable' | 'invalid_config' | 'CLI_TOO_OLD' | 'vm_not_found' | 'vm_name_taken' | 'invalid_vm_name' | 'capacity_exhausted' | 'invalid_state_transition' | 'secrets_restoring' | 'create_failed_vm_kept' | 'vm_access_denied' | 'admin_required' | 'too_many_tags' | 'tag_reserved_prefix' | 'tag_invalid_key' | 'tag_invalid_value' | 'tag_invalid' | 'team_has_vms' | 'team_not_found' | 'user_not_provisioned' | 'user_never_signed_in' | 'image_rejected' | 'unknown_image' | 'secret_name_invalid' | 'checkpoint_conflict' | 'checkpoint_not_found' | 'clone_source_not_found' | 'wake_target_not_found' | 'disk_rollback_not_named' | 'feature_disabled' | 'port_not_allowed' | 'port_not_primary' | 'primary_port_not_removable' | 'identity_missing' | 'identity_invalid' | 'credential_missing' | 'credential_invalid' | 'credential_expired' | 'scope_denied' | 'destructive_not_granted' | 'sudo_required' | 'ticket_required' | 'user_disabled' | 'platform_not_available' | 'cli_distribution_not_configured' | 'webhook_not_found' | 'webhook_access_denied' | 'webhook_subscription_disabled' | 'storage_error' | 'crypto_error' | 'guest_agent_too_old' | 'file_not_found' | 'file_not_regular' | 'file_path_denied' | 'file_too_large' | 'guest_disk_full' | 'upload_stalled' | 'client_address_denied' | 'origin_not_trusted';
+export type ErrorCode = 'validation_failed' | 'internal_error' | 'resource_not_found' | 'unavailable' | 'rate_limited' | 'database_unavailable' | 'invalid_config' | 'CLI_TOO_OLD' | 'vm_not_found' | 'vm_name_taken' | 'invalid_vm_name' | 'capacity_exhausted' | 'invalid_state_transition' | 'secrets_restoring' | 'create_failed_vm_kept' | 'vm_access_denied' | 'admin_required' | 'too_many_tags' | 'tag_reserved_prefix' | 'tag_invalid_key' | 'tag_invalid_value' | 'tag_invalid' | 'team_has_vms' | 'team_not_found' | 'user_not_provisioned' | 'user_never_signed_in' | 'image_rejected' | 'unknown_image' | 'secret_name_invalid' | 'checkpoint_conflict' | 'checkpoint_not_found' | 'clone_source_not_found' | 'wake_target_not_found' | 'disk_rollback_not_named' | 'feature_disabled' | 'port_not_allowed' | 'port_not_primary' | 'primary_port_not_removable' | 'identity_missing' | 'identity_invalid' | 'credential_missing' | 'credential_invalid' | 'credential_expired' | 'scope_denied' | 'destructive_not_granted' | 'sudo_required' | 'ticket_required' | 'user_disabled' | 'platform_not_available' | 'cli_distribution_not_configured' | 'webhook_not_found' | 'webhook_access_denied' | 'webhook_subscription_disabled' | 'storage_error' | 'crypto_error' | 'guest_agent_too_old' | 'file_not_found' | 'file_not_regular' | 'file_path_denied' | 'file_too_large' | 'guest_disk_full' | 'upload_stalled' | 'setup_wipe_unconfirmed' | 'client_address_denied' | 'origin_not_trusted' | 'desktop_not_supported' | 'desktop_disabled' | 'needs_browser' | 'single_sign_on_needed';
 
 /**
  * Data of the terminal `exit` event of `POST /vms/{name}/exec`.
@@ -1449,6 +1740,28 @@ export type GrantShareRequest = {
 export type HealthResponse = {
     api_version?: number;
     build_info?: null | BuildInfo;
+    /**
+     * `true` while this daemon's config asks for egress enforcement
+     * (`[network.egress] enforce`), which is in progress and for a test host
+     * only. Absent when it does not, and from servers that predate the field.
+     */
+    egress_enforcing?: boolean | null;
+    /**
+     * Set while this daemon's egress table cannot enforce restricted
+     * policies because a bridge netfilter switch (such as
+     * `net.bridge.bridge-nf-call-iptables`) is not 1, naming the switch.
+     * New restricted policies are refused while it is set, and VMs already
+     * restricted are not enforced. `status` stays `ok`. Absent otherwise,
+     * and from servers that predate the field.
+     */
+    egress_unenforced?: string | null;
+    /**
+     * The `[daemon] instance_label` this daemon was configured with: set only
+     * on a test instance, so test tooling can refuse destructive or upgrade
+     * runs anywhere else. Absent from the body when not configured
+     * (production), and from servers that predate the field.
+     */
+    instance?: string | null;
     min_cli_version?: string;
     /**
      * Set while this daemon refuses every OCI image reference because it
@@ -1461,6 +1774,7 @@ export type HealthResponse = {
     server_version?: string;
     status: string;
     traffic_monitor?: null | TrafficMonitorStatus;
+    unknown_port_drop?: null | UnknownPortDrop;
     uptime_secs: number;
     vms_running: number;
     /**
@@ -1470,6 +1784,24 @@ export type HealthResponse = {
      * servers that predate the field.
      */
     wake_jump?: boolean | null;
+};
+
+/**
+ * A host whose latest activity is missing from an audit page.
+ */
+export type HostBehind = {
+    /**
+     * Why the last read failed, in fixed wording that holds no host detail.
+     */
+    error: string;
+    /**
+     * The host's name.
+     */
+    host: string;
+    /**
+     * When the host's activity was last read in full; null when it never was.
+     */
+    since?: string | null;
 };
 
 /**
@@ -1674,6 +2006,7 @@ export type InjectSelector = {
  * A name must be 3-30 characters of lowercase ASCII letters, digits and
  * hyphens, and must not start or end with a hyphen; a name starting with
  * `pool-`, `capture-` or `oci-bootstrap-` (reserved for Cove's own VMs), the
+ * ending `-desktop` (reserved for the address of a VM's desktop), the
  * exact name `warpgate` (reserved for Warpgate's admin host), the name
  * reserved for the web UI's host and a name held by a bastion target this server may not take over are refused too. `message`
  * says which rule the name broke, `field` is always `"name"`, and `name`
@@ -2100,6 +2433,13 @@ export type OffboardTeam = {
      * Why leaving failed, when `ok` is false.
      */
     error?: string | null;
+    /**
+     * With `[teams] member_rights` on: the person was the team's only admin
+     * and the team has none now (in a dry run: would have none). Offboarding
+     * is never refused for it, so this names the teams to give a new admin.
+     * Absent when false.
+     */
+    left_without_admin?: boolean;
     ok: boolean;
     /**
      * The team's name.
@@ -2130,6 +2470,14 @@ export type OffboardTicket = {
      * The name of the target the ticket opens.
      */
     target?: string | null;
+    /**
+     * The name Warpgate lists the ticket under, given for each ticket step 2
+     * found in Warpgate's own listing (deleted, or with `ok` false when its
+     * delete failed): a CLI ticket Cove held no record of, a ticket under
+     * another spelling of the person's name (differing only in letter
+     * case), or an invite they minted in someone else's name.
+     */
+    username?: string | null;
 };
 
 /**
@@ -2184,7 +2532,11 @@ export type OffboardUserReport = {
      */
     secrets_deleted: Array<OffboardSecret>;
     /**
-     * Why secrets outside the user's own scope stay.
+     * Why secrets outside the user's own scope stay; with the secrets
+     * feature off on the host, instead says so and whether the user's stored
+     * secrets were removed, would be (dry run), there were none, could not
+     * be read, or could not all be removed (`secrets_deleted` shows which
+     * item failed).
      */
     secrets_kept: string;
     /**
@@ -2386,6 +2738,124 @@ export type OffboardWebhook = {
     vm?: string | null;
 };
 
+export type OfferVmOwnerRequest = {
+    /**
+     * The username of the member of the VM's team the VM is offered to.
+     */
+    recipient: string;
+};
+
+/**
+ * The outcome of accepting an offer.
+ */
+export type OwnerAcceptDto = {
+    new_owner: string;
+    previous_owner: string;
+    /**
+     * What became of the VM's secrets: `delivered` (the previous owner's
+     * are gone from the guest and the new owner's are in), `not_running`
+     * (the next start brings them), `failed` (the guest is wiped again at
+     * its next lifecycle event; none of the new owner's were sent), or
+     * `not_applicable` (secrets are off on this host).
+     */
+    secrets_redelivery: string;
+    /**
+     * The VM's name.
+     */
+    vm: string;
+    /**
+     * Everyone who can still SSH or exec into the VM now it is the new
+     * owner's: the new owner's user-scope secrets reach all of them.
+     */
+    who_keeps_access: Array<VmAccessHolderDto>;
+};
+
+/**
+ * What `GET /api/vms/{name}/owner-offer` answers for the recipient: the
+ * offer, and who still reaches the VM once it is theirs, so they know where
+ * their user-scope secrets will land.
+ */
+export type OwnerOfferDetailDto = {
+    offer: OwnerOfferDto;
+    /**
+     * Everyone who would still reach the VM after the transfer.
+     */
+    who_keeps_access: Array<VmAccessHolderDto>;
+};
+
+/**
+ * A pending offer of a team VM to another member of its team: nothing has
+ * changed hands. The recipient accepts it, or it lapses.
+ */
+export type OwnerOfferDto = {
+    /**
+     * RFC 3339, UTC. After it the offer is void.
+     */
+    expires_at: string;
+    /**
+     * The VM's owner when the offer was made, and still its owner until the
+     * recipient accepts.
+     */
+    from: string;
+    /**
+     * What the offerer must know: whatever was copied out of the VM cannot be
+     * recalled by the transfer, so anything that matters is rotated.
+     */
+    notice: string;
+    /**
+     * RFC 3339, UTC.
+     */
+    offered_at: string;
+    /**
+     * Who made the offer: the owner, a fleet administrator or an admin of the
+     * team.
+     */
+    offered_by: string;
+    /**
+     * The team the VM is attributed to.
+     */
+    team: string;
+    /**
+     * The member of the team the VM is offered to.
+     */
+    to: string;
+    /**
+     * The VM's name.
+     */
+    vm: string;
+};
+
+/**
+ * The state of the nftables table that keeps VMs off the link between hosts.
+ */
+export type PeerGuardEntry = {
+    /**
+     * Why, when the state is not `in_force`.
+     */
+    detail?: string | null;
+    /**
+     * The host the table is on (`[core] host_id`).
+     */
+    host: string;
+    /**
+     * On a host with `[core_peer]`: `checked` when the address its peers sign in
+     * from is known to lie outside `[network] fleet_vm_block`; `not_checked`
+     * when the block or a peer's `source` is not set, so nobody knows. Else `null`.
+     * Take an answer without the field as `not_checked`.
+     */
+    sign_in_address?: string | null;
+    /**
+     * Since when the checks have found this state: the daemon's start at the earliest.
+     */
+    since: string;
+    /**
+     * `in_force`; `not_fully_read` (nftables took the table, but its listing
+     * could not be read, or not in full); or `not_in_force` (missing or changed,
+     * and it could not be put back).
+     */
+    state: string;
+};
+
 /**
  * Action that needs admission before it executes — the body of
  * `POST /host/reservations`.
@@ -2502,6 +2972,12 @@ export type ProfileSummary = {
      * `quota_checker.user_summary(username)`.
      */
     quota?: UserQuota;
+    /**
+     * `true` when the server could not read the caller's quota, so `quota`
+     * and `team_quotas` are placeholders and not zeros to show. Absent
+     * (`false`) from servers that predate it.
+     */
+    quota_unavailable?: boolean;
     roles: Array<string>;
     /**
      * The teams whose keys the caller can manage as the team's admin: filled
@@ -2511,11 +2987,11 @@ export type ProfileSummary = {
      */
     team_admin_of?: Array<string>;
     /**
-     * Quota envelopes for every team the caller has a
-     * team-attributed VM under (NOT full team membership — see
-     * `CoveService::team_quotas_for_user`). Empty for users with no
-     * team-attributed VMs. `#[serde(default)]` so older clients
-     * deserializing an old cached response don't fail.
+     * Quota envelopes for every team the caller is a member of, whether or
+     * not a VM is charged to it (a team key or a team-bound service key gets
+     * only its own team's). Empty for a caller in no team.
+     * `#[serde(default)]` so older clients deserializing an old cached
+     * response don't fail.
      */
     team_quotas?: Array<TeamQuota>;
     user_id?: string | null;
@@ -2560,6 +3036,12 @@ export type ProxyPortInfo = {
  * same ONE-gets-`ToSchema` rule applies to `ProxyUrlInfo` / `ProxyInvite`.
  */
 export type ProxyUrlInfo = {
+    /**
+     * The address of the VM's desktop (`https://<vm>-desktop.<base>/`), present
+     * only while the VM has a desktop address. Sign-in only: it is never
+     * public and has no invite, so it is not one of `ports`.
+     */
+    desktop_url?: string | null;
     ports: Array<ProxyPortInfo>;
     /**
      * The VM's SSH address through the bastion. Empty when the server has
@@ -2639,6 +3121,93 @@ export type PutPrimaryPortBody = {
 };
 
 /**
+ * The body of `PUT /teams/{name}/members/{username}`.
+ */
+export type PutTeamMemberRequest = {
+    /**
+     * The role the member takes: `admin`, `member` or `viewer`.
+     */
+    role: string;
+};
+
+/**
+ * `GET /api/quotas/history`: one quota's daily peaks and limit changes over
+ * the last 30 or 90 UTC days. A day with no sample has no row.
+ */
+export type QuotaHistory = {
+    /**
+     * One row per day sampled in the window, oldest first.
+     */
+    daily: Array<QuotaHistoryDay>;
+    /**
+     * The window asked for: 30 or 90.
+     */
+    days: number;
+    /**
+     * The first day (`YYYY-MM-DD`, UTC) held for this quota, inside the
+     * window or not; `null` when nothing is held yet.
+     */
+    history_since?: string | null;
+    /**
+     * The username or team id asked about.
+     */
+    id: string;
+    /**
+     * Every change to the quota's override in the window, oldest first.
+     */
+    limit_changes: Array<QuotaLimitChange>;
+    scope: QuotaHistoryScope;
+};
+
+/**
+ * One quota's highest use on one UTC day, with each dimension's limit when its
+ * peak was first reached (a later change that day does not move it).
+ */
+export type QuotaHistoryDay = {
+    /**
+     * `YYYY-MM-DD`, UTC.
+     */
+    day: string;
+    disk_gb_limit: number;
+    disk_gb_peak: number;
+    ram_mb_limit: number;
+    ram_mb_peak: number;
+};
+
+/**
+ * Whose quota a history read is about: a person's own envelope (named by
+ * username) or a team's (named by team id).
+ */
+export type QuotaHistoryScope = 'user' | 'team';
+
+/**
+ * One change to a quota's override.
+ */
+export type QuotaLimitChange = {
+    /**
+     * RFC 3339, UTC.
+     */
+    changed_at: string;
+    /**
+     * Who made the change (a username, or a key's kind and id), present only
+     * for an administrator and for the reader's own changes.
+     */
+    changed_by?: string | null;
+    new: QuotaLimits;
+    old: QuotaLimits;
+};
+
+/**
+ * A quota's override, `null` in a field meaning the host default applies.
+ */
+export type QuotaLimits = {
+    disk_gb_max?: number | null;
+    ram_mb_max?: number | null;
+    vcpus_max?: number | null;
+    vm_count_max?: number | null;
+};
+
+/**
  * A current/max pair for a count dimension (vCPUs, VMs).
  */
 export type QuotaUsageCount = {
@@ -2655,6 +3224,38 @@ export type QuotaUsageSize = {
 };
 
 /**
+ * Request body for `PUT /api/vms/{name}/attention`.
+ *
+ * Deliberately not `Debug`: a derived `Debug` would print the text into any
+ * log line that formats the request.
+ */
+export type RaiseAttentionRequest = {
+    /**
+     * One line, 1 to 200 characters and at most 800 bytes after trimming and
+     * NFC normalisation. A control character (a newline, tab or ESC
+     * included) or a Unicode format character (a bidi override or isolate, a
+     * zero-width character, the byte-order mark) is refused with 422 and
+     * nothing is stored. People read it as plain text.
+     */
+    reason: string;
+};
+
+/**
+ * What a raise did, for the handler's answer.
+ */
+export type RaiseOutcome = {
+    /**
+     * The signal's expiry after this raise.
+     */
+    expires_at: string;
+    /**
+     * The text was the one already shown: the expiry moved, and `raised_by` and
+     * the key now belong to this raiser.
+     */
+    refreshed: boolean;
+};
+
+/**
  * Summary of host RAM overcommit numbers, as reported by `GET /host/capacity`.
  */
 export type RamCapacity = {
@@ -2665,13 +3266,18 @@ export type RamCapacity = {
      * wake, forced stop or delete, or being woken; not hibernated, stopped
      * or failed) at its current size, or its boot size if larger, plus each
      * live reservation no such VM accounts for. A grow's reservation counts on top of its VM until released.
-     * Compare it with `headroom_mb`, the `[overcommit] ratio` budget.
+     * Held under `headroom_mb`, the `[overcommit] ratio` budget: a create,
+     * pool refill, start, wake, clone or grow is refused when this plus the memory
+     * it asks for is more than `headroom_mb`.
      * It covers this instance only: two cove instances on one host each
-     * budget the whole host and neither counts the other's VMs. Reported
-     * only: nothing is refused on it yet. Absent from a server that
-     * predates it.
+     * budget the whole host and neither counts the other's VMs.
+     * Absent from a server that predates it.
      */
     committed_mb?: number | null;
+    /**
+     * The `[overcommit] ratio` budget itself: `ratio x (host RAM - reserved)`,
+     * not what is left of it. The room left is `headroom_mb - committed_mb`.
+     */
     headroom_mb: number;
     host_total_mb: number;
     /**
@@ -2990,13 +3596,21 @@ export type RevokeShareOutcome = {
  * session), so the change was never delivered there. A skipped VM is never
  * reported as confirmed (wipe honesty); the resume converge scrubs it when
  * the VM comes back. `unconfirmed`/`skipped` default-empty so an older
- * server's `{"vm_count":N}` body still deserialises.
+ * server's `{"vm_count":N}` body still deserialises. `hosts_not_asked` names
+ * the worker hosts holding one of the scope's VMs that did not answer, or
+ * whose listing left out such a VM because two hosts claim its name (some of
+ * the scope's running VMs there were not reached); it is left out of the body
+ * when every such host answered.
  */
 export type RotateSummary = {
     /**
      * Set by a secret delete only: `true` when the secret was stored and is now gone, `false` when nothing was stored under that name in that scope (the wipe is still sent; absent from rotate and set replies, and from an older server's delete reply).
      */
     existed?: boolean | null;
+    /**
+     * The worker hosts holding one of this scope's VMs that could not be reached: the host did not answer, or its listing left out a VM because two hosts claim its name. Run the command again once they answer. Absent when every such host answered, and from an older server's reply.
+     */
+    hosts_not_asked?: Array<string>;
     skipped?: Array<string>;
     unconfirmed?: Array<string>;
     vm_count: number;
@@ -3009,6 +3623,12 @@ export type RotateSummary = {
  * `crate::openapi`'s rule 3.
  */
 export type RotateWebhookSecretResponse = {
+    /**
+     * Until when deliveries are signed with the old secret too: the same as
+     * `rotated_at` when the server has no grace window. Absent from an older
+     * server.
+     */
+    old_secret_until?: string | null;
     rotated_at: string;
     /**
      * The new `whsec_<64 hex>` signing secret. Shown exactly once — capture
@@ -3018,6 +3638,53 @@ export type RotateWebhookSecretResponse = {
      * the old secret is dropped and only this one verifies.
      */
     secret: string;
+};
+
+/**
+ * Request body of `POST /api/me/saved-views`.
+ */
+export type SaveSavedViewRequest = {
+    /**
+     * The person's name for the view: 1 to 60 characters after trimming and
+     * NFC, no control or format characters. Unique per scope ignoring case:
+     * a name the caller already has replaces that view's filters.
+     */
+    name: string;
+    /**
+     * The page's filters as a query string (`application/x-www-form-urlencoded`):
+     * at most 2048 bytes and 64 pairs, no control character. Kept in one order
+     * and without what is no filter of the page (its position and size, an
+     * unknown name or `who`), so the answer's `query` may differ from this.
+     */
+    query: string;
+    /**
+     * What the view filters. Only `activity` for now.
+     */
+    scope: string;
+};
+
+/**
+ * One saved view.
+ */
+export type SavedView = {
+    created_at: string;
+    /**
+     * The view's id (UUID v7).
+     */
+    id: string;
+    /**
+     * The person's name for it, unique per scope ignoring case.
+     */
+    name: string;
+    /**
+     * The filters, as the page's query string (`application/x-www-form-urlencoded`).
+     */
+    query: string;
+    /**
+     * What the view filters: `activity`.
+     */
+    scope: string;
+    updated_at: string;
 };
 
 /**
@@ -3040,6 +3707,10 @@ export type ScopeDeniedBody = {
  * caveat as `VmCountResult` above.
  */
 export type ScopedImportResult = {
+    /**
+     * The worker hosts holding one of this scope's VMs that could not be reached, so those running VMs did not get the change; absent when every such host was reached, and from an older server's reply.
+     */
+    hosts_not_asked?: Array<string>;
     /**
      * Entries actually stored; invalid names are silently skipped
      * (best-effort import).
@@ -3105,7 +3776,8 @@ export type SecretNameList = Array<SecretEntryDto>;
  * * `lifetime`: `"persistent"` | `"setup_only"` | `"ttl"`
  *
  * `target_unit` is required when `exposure == "env"`.
- * `setup_tag` is optional when `lifetime == "setup_only"`.
+ * `setup_tag` is required, and not empty, when `lifetime == "setup_only"`:
+ * an entry without one is skipped and named in the create's `warnings`.
  * `ttl_seconds` is required when `lifetime == "ttl"`.
  */
 export type SecretSpec = {
@@ -3119,7 +3791,7 @@ export type SecretSpec = {
     lifetime: string;
     name: string;
     /**
-     * Required only when `lifetime == "setup_only"` and a tag is present.
+     * Required, and not empty, when `lifetime == "setup_only"`.
      */
     setup_tag?: string | null;
     /**
@@ -3213,7 +3885,31 @@ export type Session = {
  */
 export type SessionState = 'active' | 'expired' | 'revoked';
 
+/**
+ * PUT /vms/{name}/ports/{port}/public response body. Published as
+ * `SetPortPublicResponse`.
+ */
+export type SetPortPublicResponse = {
+    /**
+     * Things the person should know about a change that went ahead anyway.
+     * When a port was made private but its gateway target could not be
+     * updated, a warning that the port may still be open at the gateway and
+     * to make it private again. Absent when there are none.
+     */
+    warnings?: Array<string>;
+};
+
 export type SetPublicRequest = {
+    /**
+     * Names the desktop: port 80 public on a VM whose guest has the desktop is refused
+     * (422 `port_not_allowed`) unless this is `true` and the caller also
+     * holds the shell right (an API key also `vms:exec`). The override is
+     * audited. It lets a desktop VM's port 80 be published while no
+     * desktop session is running; while the desktop is starting, on or
+     * failed port 80 stays refused (422 `port_not_allowed`) whatever this
+     * says. Default `false`.
+     */
+    allow_desktop?: boolean;
     public: boolean;
 };
 
@@ -3239,6 +3935,16 @@ export type SetSecretRequest = {
  */
 export type SetTagRequest = {
     value: string;
+};
+
+/**
+ * `PUT /vms/{name}/desktop` request body: switch the desktop on or off.
+ */
+export type SetVmDesktopRequest = {
+    /**
+     * `true` to switch the desktop on, `false` to switch it off.
+     */
+    enabled: boolean;
 };
 
 /**
@@ -3329,6 +4035,12 @@ export type SharedVmSummary = {
      */
     owner: string;
     state: VmState;
+    /**
+     * What a person should know about how the VM was stopped, in sentences
+     * (its power was cut before it had finished shutting down). Absent when
+     * there is nothing to say and from older servers.
+     */
+    stopped_because?: string | null;
 };
 
 /**
@@ -3434,6 +4146,29 @@ export type SshKey = {
 };
 
 /**
+ * POST /vms/{name}/stop response body (with its 202).
+ */
+export type StopVmAnswer = {
+    /**
+     * A sentence saying so, for a person to read. Present only when
+     * `schedules_deletion` is true.
+     */
+    message?: string | null;
+    /**
+     * Whether this stop schedules the VM's deletion: the VM is set to be
+     * deleted when it stops and the caller may delete it, so Cove deletes it
+     * once it is stopped (at once, or after the wait its policy sets).
+     */
+    schedules_deletion: boolean;
+    /**
+     * How many seconds the VM gets to finish shutting down before its power
+     * is cut. The stop itself can take up to 42 seconds longer. Absent from
+     * older servers, and when the VM's host does not say.
+     */
+    stop_timeout_secs?: number | null;
+};
+
+/**
  * 401 body for [`cove_types::ErrorCode::SudoRequired`]. `reauth_window_secs`
  * names how long a fresh sudo re-auth lasts. `message` is a human-readable
  * explanation, carried here as on `ScopeDeniedBody`, so neither body is
@@ -3508,6 +4243,26 @@ export type TagSummary = {
 };
 
 /**
+ * A page of one team's activity (`GET /api/teams/{name}/activity`), newest
+ * first, with a cursor to the next.
+ */
+export type TeamActivityPage = {
+    /**
+     * The rows the caller may read. A team admin's view of other people's
+     * rows has no `source_ip`, `actor_key_id`, `request_id` or reason.
+     */
+    entries: Array<AuditEntry>;
+    /**
+     * For a team member: how many rows of the team (one total for the team,
+     * which no filter, cursor or time bound moves) only a team admin may read (about keys, membership and quota, or about
+     * VMs they may not reach). Only that one number, never their kind or
+     * time. Always 0 for a team admin and for a Cove admin.
+     */
+    hidden_count?: number;
+    next_cursor: string | null;
+};
+
+/**
  * The answer to a team admin revoke.
  */
 export type TeamAdminRevokeResponse = {
@@ -3555,11 +4310,34 @@ export type TeamMemberEntry = {
      */
     added_by?: string | null;
     /**
-     * `"admin"` for a team admin, `"member"` otherwise. Absent from a server
+     * `"admin"` for a team admin, `"viewer"` for a viewer, `"member"` otherwise. Absent from a server
      * that predates team admins (before API version 9).
      */
     role?: string | null;
     username: string;
+};
+
+/**
+ * The answer to setting a member's role.
+ */
+export type TeamMemberRoleResponse = {
+    /**
+     * False when the member already had that role: nothing changed and no
+     * audit row was written.
+     */
+    changed: boolean;
+    /**
+     * The names of the VMs the change returned from the team to the person.
+     * A demotion to viewer returns every VM they had counted to the team;
+     * the audit row names the same VMs. Promotion back to member returns
+     * none to the team.
+     */
+    reverted_vms: Array<string>;
+    /**
+     * The ids of the active, unexpired team keys this person minted for this
+     * team, when the change ended their admin role. They keep working.
+     */
+    team_keys_minted: Array<string>;
 };
 
 /**
@@ -3609,7 +4387,23 @@ export type TeamSummary = {
     created_by?: string | null;
     id: string;
     member_count: number;
+    /**
+     * Whether this server's `[teams] member_rights` is on: a team's own admin
+     * may then make or unmake team admins (a Cove administrator always may).
+     * The web page reads it to grey the Make/Remove team admin buttons for a
+     * team admin when it is off. A hint only: the server checks every action
+     * again. Absent from servers that predate it, which the page reads as
+     * "unknown" and keeps the buttons live.
+     */
+    member_rights?: boolean | null;
     name: string;
+    quota?: null | TeamQuota;
+    /**
+     * The caller's role in the team, `"admin"`, `"member"` or `"viewer"`. Absent on a row
+     * a Cove admin sees without being in the team, and from servers that
+     * predate it (`ProfileSummary::team_admin_of` is the older answer).
+     */
+    role?: string | null;
 };
 
 /**
@@ -3628,6 +4422,19 @@ export type TeamVm = {
      * RFC 3339 time the VM was created (a pool VM: claimed).
      */
     created_at?: string | null;
+    /**
+     * Memory in MiB the VM has now, as `current_memory_mb` of
+     * `GET /api/vms/{name}`: what the team's quota charges for it while it
+     * runs. `null` where `memory_mb` is, and from a server that predates the
+     * field.
+     */
+    current_memory_mb?: number | null;
+    /**
+     * vCPUs the VM has now, as `current_vcpus` of `GET /api/vms/{name}`:
+     * what the team's quota charges for it while it runs. `null` where
+     * `vcpus` is, and from a server that predates the field.
+     */
+    current_vcpus?: number | null;
     disk_size_gb?: number | null;
     image: string;
     /**
@@ -3638,6 +4445,11 @@ export type TeamVm = {
      * Cap on the VM's life in seconds, counted from creation; `null` if none.
      */
     max_lifetime_secs?: number | null;
+    /**
+     * Memory in MiB the VM boots with on a cold start, as `memory_mb` of
+     * `GET /api/vms/{name}`. After a live resize it is not what the VM has:
+     * `current_memory_mb` is.
+     */
     memory_mb?: number | null;
     name: string;
     /**
@@ -3656,6 +4468,11 @@ export type TeamVm = {
      * The team the VM is attributed to.
      */
     team: string;
+    /**
+     * vCPUs the VM boots with on a cold start, as `vcpus` of
+     * `GET /api/vms/{name}`. After a live resize it is not what the VM has:
+     * `current_vcpus` is.
+     */
     vcpus?: number | null;
 };
 
@@ -4000,6 +4817,48 @@ export type TtlPolicyView = {
     policy: TtlPolicy;
 };
 
+/**
+ * One VM whose address is not confirmed.
+ */
+export type UnconfirmedVmAddress = {
+    /**
+     * The worker host the VM is on.
+     */
+    host: string;
+    /**
+     * The VM at the same address. `null` when there is none and the host
+     * reports another address than this server has on record.
+     */
+    other_vm_id?: string | null;
+    /**
+     * That VM's name, when this server has it on record.
+     */
+    other_vm_name?: string | null;
+    vm_name: string;
+};
+
+/**
+ * The drop for ports on cove's bridge that are neither registered nor in
+ * `[network] trusted_ports`, as the last pass (every minute) found it.
+ */
+export type UnknownPortDrop = {
+    /**
+     * The ports concerned: dropped while the state is `on`, keeping it off
+     * while it is `off`.
+     */
+    ports?: Array<string>;
+    /**
+     * Why it is off, or what else needs attention.
+     */
+    reason?: string | null;
+    state: UnknownPortDropState;
+};
+
+/**
+ * Whether frames from ports cove doesn't know are dropped on its bridge.
+ */
+export type UnknownPortDropState = 'on' | 'off' | 'not_applicable';
+
 export type UpdateAgentsResponse = {
     failed: number;
     results: Array<AgentUpdateResult>;
@@ -4012,6 +4871,20 @@ export type UpdateAgentsResponse = {
  */
 export type UpdateAutoPauseRequest = {
     policy: AutoPausePolicy;
+};
+
+/**
+ * Request body of `PATCH /api/me/saved-views/{id}`: at least one field.
+ */
+export type UpdateSavedViewRequest = {
+    /**
+     * A new name, under the same rules as on save.
+     */
+    name?: string | null;
+    /**
+     * New filters, under the same rules as on save.
+     */
+    query?: string | null;
 };
 
 /**
@@ -4051,6 +4924,43 @@ export type UserStatus = {
     running: number;
     stopped: number;
     username: string;
+};
+
+/**
+ * One person or group who can still SSH into or run commands in a VM after
+ * it changes hands.
+ */
+export type VmAccessHolderDto = {
+    /**
+     * `previous_owner`, `team_admin`, `team_member`, `fleet_admin`,
+     * `shared_user` or `team_share`.
+     */
+    kind: string;
+    /**
+     * A username, or a team's name for `team_share`.
+     */
+    name: string;
+    /**
+     * The role the person or team holds on the VM (`admin`, `user`, ...).
+     */
+    role: string;
+};
+
+/**
+ * The addresses the worker hosts report for their VMs, checked against this
+ * server's record when asked.
+ */
+export type VmAddressCheck = {
+    /**
+     * The worker hosts whose VMs could not be checked, or not in time.
+     */
+    hosts_not_checked: Array<string>;
+    /**
+     * The VMs whose address is not confirmed. The SSH host key of such a VM is
+     * not stored after a start. One at the address of another VM also gets no
+     * new Warpgate target.
+     */
+    unconfirmed: Array<UnconfirmedVmAddress>;
 };
 
 /**
@@ -4105,6 +5015,18 @@ export type VmCloneConflictResponse = VmNameTakenBody | ApiError | DenyReason;
 export type VmConflictResponse = ApiError | DenyReason;
 
 /**
+ * The two shapes a **403** carries on `connectVm` (same treatment as
+ * [`VmExpiryForbiddenResponse`]).
+ *
+ * - **`scope_denied`** — [`ScopeDeniedBody`](crate::middleware::bearer_auth::ScopeDeniedBody):
+ * the key lacks `vms:write`; `required` names the scope. The bearer
+ * listener answers it before the operation runs.
+ * - **`vm_access_denied`**, **`user_disabled`** — the ordinary `ApiError`
+ * envelope: the VM sleeps and the caller may not wake it.
+ */
+export type VmConnectForbiddenResponse = ScopeDeniedBody | ApiError;
+
+/**
  * GET /vms/{name}/console response body.
  */
 export type VmConsole = {
@@ -4115,12 +5037,15 @@ export type VmConsole = {
  * `POST /users|teams/{scope}/secrets/{key}` and the project-scoped
  * equivalent — best-effort fan-out count for a scoped `set`. Named
  * `VmCountResult` to match the outgoing hand-written spec's schema name;
- * no Rust caller constructs this type today, the three scoped
- * `set_*_secret` handlers build the identical `{"vm_count": N}` shape ad hoc
- * via `serde_json::json!` — this type exists purely so the description can
- * reference a named schema instead of an inline one.
+ * the three scoped `set_*_secret` handlers build the identical body ad hoc
+ * via `serde_json::json!` (`vm_count`, plus `hosts_not_asked` only when a
+ * host was not reached) and the client reads it back into this type.
  */
 export type VmCountResult = {
+    /**
+     * The worker hosts holding one of this scope's VMs that could not be reached, so those running VMs did not get the change; absent when every such host was reached, and from an older server's reply.
+     */
+    hosts_not_asked?: Array<string>;
     /**
      * Running, in-scope VMs the value was pushed to (best-effort — no ack).
      */
@@ -4147,6 +5072,41 @@ export type VmCountResult = {
  * `DenyReason.code` is a capacity/quota reason (`ram_headroom_exceeded`, …).
  */
 export type VmCreateConflictResponse = VmNameTakenBody | DenyReason | ApiError;
+
+/**
+ * `GET` and `PUT /vms/{name}/desktop` response body.
+ */
+export type VmDesktop = {
+    /**
+     * Who holds the desktop.
+     */
+    control: DesktopControl;
+    /**
+     * When `control` took its present value (RFC 3339); absent while
+     * `control` is `none`.
+     */
+    control_since?: string | null;
+    failure?: null | DesktopFailure;
+    /**
+     * The VM's own address, which opens the desktop for whoever may open the
+     * VM's address; present only while `state` is `on`.
+     */
+    link?: string | null;
+    /**
+     * Whether the VM has raised its "needs a person" signal
+     * (`/vms/{name}/attention`); the signal's text is not carried here.
+     */
+    needs_a_person: boolean;
+    /**
+     * When that signal was first raised (RFC 3339); absent while
+     * `needs_a_person` is false.
+     */
+    needs_a_person_since?: string | null;
+    /**
+     * Where the desktop stands.
+     */
+    state: DesktopState;
+};
 
 /**
  * GET /vms/{name} response body.
@@ -4214,10 +5174,28 @@ export type VmDetail = {
      */
     disk_format?: DiskFormat;
     disk_size_gb: number;
+    /**
+     * The host the VM is recorded on: `local` for the control host's own
+     * core, else the worker's name. Only an administrator's read carries it,
+     * and that of an account the server's administrator has listed in `[auth]
+     * choose_host_users`; absent for every other caller and from older
+     * daemons.
+     */
+    host?: string | null;
     image: string;
     ip_address?: string | null;
     mac_address: string;
     max_life_expires_in_secs?: number | null;
+    /**
+     * The entries of `permissions` the caller holds only because they are a
+     * member of the team the VM belongs to: a member may stop, start, pause
+     * and resume a teammate's VM (`vm.power`), but a route that changes how
+     * the VM runs, such as its auto-pause policy, needs the permission held
+     * as the owner, an administrator or through a grant, and refuses these.
+     * Empty for everyone else, and absent from a server that predates the
+     * field. Plain strings, read as `permissions` is.
+     */
+    membership_only_permissions?: Array<string>;
     /**
      * Most memory in MiB a resize can give the VM while it runs.
      */
@@ -4246,6 +5224,13 @@ export type VmDetail = {
      */
     network_policy_needs_restart?: boolean;
     /**
+     * What the VM's stored network policy holds that is never in force, one
+     * plain sentence each, for a user to read. On a Mac, under an allowlist,
+     * a rule naming port 53 or 853 opens nothing: those ports are refused to
+     * every address. Present only when there is something to say.
+     */
+    network_policy_warnings?: Array<string>;
+    /**
      * What the caller may do to this VM: owner and administrator hold every
      * permission, a share or team grant holds its role's. The web UI shows
      * an action only when this lists its permission (`vm.power` for
@@ -4259,6 +5244,12 @@ export type VmDetail = {
      */
     permissions?: Array<string>;
     state: VmState;
+    /**
+     * What a person should know about how the VM was stopped, in sentences
+     * (its power was cut before it had finished shutting down). Absent when
+     * there is nothing to say and from older servers.
+     */
+    stopped_because?: string | null;
     tags?: {
         [key: string]: string;
     };
@@ -4312,6 +5303,19 @@ export type VmEventsPage = {
 };
 
 /**
+ * The two shapes a **403** carries on `setVmExpiry` (same treatment as
+ * [`VmConflictResponse`]).
+ *
+ * - **`scope_denied`** — [`ScopeDeniedBody`](crate::middleware::bearer_auth::ScopeDeniedBody):
+ * the key lacks `vms:write`; `required` names the scope. The bearer
+ * listener answers it before the operation runs.
+ * - **`vm_access_denied`** — the ordinary `ApiError` envelope: the change
+ * brings the VM's deletion forward and the caller may edit the expiry but
+ * not delete the VM; the message names who may.
+ */
+export type VmExpiryForbiddenResponse = ScopeDeniedBody | ApiError;
+
+/**
  * Globally unique VM identifier (UUID v7, time-ordered).
  */
 export type VmId = string;
@@ -4337,6 +5341,18 @@ export type VmProcess = {
     pid: number;
     rss_bytes: number;
 };
+
+/**
+ * How the caller reaches a VM of a `GET /api/vms?include=team` listing.
+ *
+ * One label per row, chosen by the server in this order when a VM arrives by
+ * more than one road: `yours`, then `shared`, then `team`. The server sends
+ * only `yours` or `team` today: `shared` is reserved, and the server does not
+ * send it yet. It never sends `unknown`: that is how a client reads a label
+ * newer than itself, and clients then derive the label from the
+ * row's `owner` and `team`.
+ */
+export type VmReach = 'yours' | 'shared' | 'team' | 'unknown';
 
 /**
  * The 409 body of `renameVm`, which refuses for two different reasons and
@@ -4437,6 +5453,19 @@ export type VmStats = {
 };
 
 /**
+ * The two shapes a **403** carries on `stopVm` (same treatment as
+ * [`VmExpiryForbiddenResponse`]).
+ *
+ * - **`scope_denied`** — [`ScopeDeniedBody`](crate::middleware::bearer_auth::ScopeDeniedBody):
+ * the key lacks `vms:write`; `required` names the scope. The bearer
+ * listener answers it before the operation runs.
+ * - **`vm_access_denied`** — the ordinary `ApiError` envelope: the VM is
+ * deleted when it stops and the caller may power it but not delete it; the
+ * message names who may stop it and says to pause it instead.
+ */
+export type VmStopForbiddenResponse = ScopeDeniedBody | ApiError;
+
+/**
  * GET /vms list item.
  */
 export type VmSummary = {
@@ -4448,8 +5477,18 @@ export type VmSummary = {
      */
     activity?: string | null;
     created_at?: string | null;
+    /**
+     * Who made the VM, for a team-owned VM. Reserved as `origin` is;
+     * always absent for now.
+     */
+    created_by?: string | null;
     degraded?: boolean;
     degraded_reason?: string | null;
+    /**
+     * RFC 3339 time the VM expires. Reserved as `origin` is; always absent
+     * for now.
+     */
+    expires_at?: string | null;
     image: string;
     ip_address?: string | null;
     name: string;
@@ -4461,6 +5500,19 @@ export type VmSummary = {
      */
     network_policy_needs_restart?: boolean;
     /**
+     * Where the VM came from (how it was made). Reserved for team-owned
+     * VMs, which fill it in a later release; always absent for now.
+     */
+    origin?: string | null;
+    /**
+     * The VM's owner, when it is not the caller's: sent only by
+     * `GET /api/vms?include=team`, for a person's `team` VM (and, once the
+     * server sends `shared`, for a `shared` one). Absent otherwise and from
+     * older daemons.
+     */
+    owner?: string | null;
+    reach?: null | VmReach;
+    /**
      * Number of active shares (grants) on this VM — user + team subjects.
      * `0` when unshared or on legacy daemons; the owned-VM
      * list row renders a "shared" badge when `> 0`. `#[serde(default)]` so
@@ -4469,11 +5521,28 @@ export type VmSummary = {
     share_count?: number;
     state: VmState;
     /**
+     * What a person should know about how the VM was stopped, in sentences
+     * (its power was cut before it had finished shutting down). Absent when
+     * there is nothing to say and from older servers.
+     */
+    stopped_because?: string | null;
+    /**
      * Tags on this VM. Absent on legacy daemons → empty map.
      */
     tags?: {
         [key: string]: string;
     };
+    /**
+     * The name of the team a VM of `?include=team` is attributed to, when the
+     * caller is a live member of it (`reach` is `team`, or `yours` for the
+     * caller's own VM so attributed). Absent otherwise and from older daemons.
+     */
+    team?: string | null;
+    /**
+     * The id of the team named in `team`, stable where the name can change.
+     * Reserved: always absent for now, and from older daemons.
+     */
+    team_id?: string | null;
 };
 
 /**
@@ -4524,6 +5593,19 @@ export type VmTelemetrySeries = {
     points?: Array<VmTelemetryPoint>;
     vm_id: string;
 };
+
+/**
+ * The two shapes a **403** carries on `wakeVm` (same treatment as
+ * [`VmExpiryForbiddenResponse`]).
+ *
+ * - **`scope_denied`** — [`ScopeDeniedBody`](crate::middleware::bearer_auth::ScopeDeniedBody):
+ * the key lacks `vms:write`; `required` names the scope. The bearer
+ * listener answers it before the operation runs.
+ * - **`destructive_not_granted`** — the ordinary `ApiError` envelope: the
+ * credential may not run destructive operations and named a
+ * `checkpoint_id`.
+ */
+export type VmWakeForbiddenResponse = ScopeDeniedBody | ApiError;
 
 /**
  * POST /vms/{name}/wake request body. `checkpoint_id` is optional —
@@ -4890,9 +5972,13 @@ export type DrainHostData = {
     path?: never;
     query?: {
         /**
-         * Deadline for the whole drain, in seconds. Defaults to the host's configured drain budget (45 seconds unless changed).
+         * Deadline for the whole drain, in seconds. Defaults to the host's configured drain budget (72 seconds unless changed).
          */
         budget_secs?: number;
+        /**
+         * Lets the deadline grow with the number of VMs: to the longest one stop can take on this host (72 seconds unless changed), once for every 16 VMs, never below `budget_secs` and never above this. Without it the deadline is `budget_secs`. The answer's `budget_secs` is the deadline the drain had.
+         */
+        max_budget_secs?: number;
     };
     url: '/api/admin/drain';
 };
@@ -6030,7 +7116,7 @@ export type PurgeUserErrors = {
      */
     404: ApiError;
     /**
-     * Refused, nothing changed (`validation_failed`): the person is not offboarded, something of theirs is still live, the name is in `[auth] admins` or `[auth] nested_virt_users` (any ASCII case), no offboarding run has finished having kept nothing since the last one started (offboard again), a secret is left in their own scope or the listing failed, a configured Warpgate has a user under the name (any letter case) or could not be asked, a deleted VM's name is still held after the delete or its rename has not finished (wait, then purge again), the name is a `svc:` or `team:` principal or the caller's own, or it is stored in more than one spelling (case only) in any table that holds a person.
+     * Refused, nothing changed (`validation_failed`): the person is not offboarded, something of theirs is still live, the name is in `[auth] admins`, `[auth] nested_virt_users` or `[auth] choose_host_users` (any ASCII case), no offboarding run has finished having kept nothing since the last one started (offboard again), a secret is left in their own scope or the listing failed, a configured Warpgate has a user or lists a ticket under the name (any letter case), a port invite they minted or a ticket with no user name, could not be asked, or has no client in the daemon, a deleted VM's name is still held after the delete or its rename has not finished (wait, then purge again), the name is a `svc:` or `team:` principal or the caller's own, or it is stored in more than one spelling (case only) in any table that holds a person.
      */
     422: ApiError;
     /**
@@ -6517,40 +7603,87 @@ export type RotateApiKeyResponses = {
 
 export type RotateApiKeyResponse = RotateApiKeyResponses[keyof RotateApiKeyResponses];
 
+export type ListVmAttentionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/attention';
+};
+
+export type ListVmAttentionErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+};
+
+export type ListVmAttentionError = ListVmAttentionErrors[keyof ListVmAttentionErrors];
+
+export type ListVmAttentionResponses = {
+    /**
+     * The VMs, by name.
+     */
+    200: Array<AttentionListEntry>;
+};
+
+export type ListVmAttentionResponse = ListVmAttentionResponses[keyof ListVmAttentionResponses];
+
 export type ListAuditData = {
     body?: never;
     path?: never;
     query?: {
         /**
-         * VM name or id (UUID). A name resolves to a live VM you can see (404 otherwise); a deleted VM is reached by its id. Anything else is 400.
+         * VM name or id (UUID); repeat for several (`vm=a&vm=b`; a comma is part of a name, never a separator). A name resolves to a live VM you can see; a deleted VM is reached by its id. A name or id that is unknown, and one of a VM whose activity you cannot read, are the same 404, however many are listed; your own past entries on a VM keep its id readable to you. An admin may pass any id. Anything else is 400.
          */
-        vm?: string;
+        vm?: Array<string>;
         /**
-         * Username filter (effective for admins only).
+         * Username filter, repeatable (effective for admins only).
          */
-        user?: string;
+        user?: Array<string>;
         /**
-         * Exact event kind, e.g. `vm.stopped`. An unknown kind is 400 and the message lists the valid ones.
+         * Exact event kind, e.g. `vm.stopped`; repeatable. An unknown kind is 400 and the message lists the valid ones.
          */
-        kind?: string;
+        kind?: Array<string>;
         /**
-         * API key id filter.
+         * A named group of kinds, repeatable: `lifecycle`, `access`, `secrets`, `keys`, `sharing` or `system`. The kinds searched are the `kind` values plus every member of each group. An unknown group is 400 and the message lists the groups.
          */
-        key_id?: string;
+        kind_group?: Array<string>;
         /**
-         * Source IP filter.
+         * API key name or id, repeatable. A name is the key's label among the keys you can see (your own; an admin sees all), revoked ones included, and a rotated key and its successors count as one. Two keys with one name is 400 asking for the id; a name matching nothing you can see is 400 "no key named" whether or not it exists for someone else.
          */
-        source_ip?: string;
+        key?: Array<string>;
         /**
-         * RFC 3339 lower bound on `at` (inclusive).
+         * API key id filter, repeatable; accepted as given, and an alias for the id form of `key`.
+         */
+        key_id?: Array<string>;
+        /**
+         * Source IP filter, repeatable.
+         */
+        source_ip?: Array<string>;
+        /**
+         * `me` (or absent): the read described above. `others_on_mine`: only rows other people wrote about VMs you created, of the lifecycle, session, rename and detail kinds a person a VM is shared with reads, without `source_ip`, `actor_key_id`, `request_id` or reason, at most 100 a page. A VM you created that is now a team's still counts; one that is deleted counts if you owned it then. `user`, `kind` and `since`/`until` narrow it; `key_id` and `source_ip` match nothing in it. `anyone`: `me` and `others_on_mine` in one read, newest first, a row that both would show once, at most 100 a page; each row is redacted as the read that shows it redacts it (your own rows whole, other people's without origin), and `key_id` and `source_ip` match only your own rows, and other people's on a VM you own and name, as `me` does, and a `user` filter naming only other people reads what `others_on_mine` reads. For a Cove admin `anyone` is `me`: the whole log, unredacted, with `me`'s page size. `self`: only the rows you wrote yourself, for a Cove admin too, and on a VM you name; a `user` filter naming only other people leaves nothing. It is for a person, also with their own key: a team's or a service's key gets 400.
+         */
+        who?: string;
+        /**
+         * Only rows of this team's VMs, by the team's name among the teams you can read (a member of it, or a Cove admin); it only narrows the other filters and `who`. A team you cannot read, one that does not exist and a row with no team answer alike: 200 with no rows. Rows are matched on the team's id as stamped when the row was written, so a team name that was reused matches none of the old team's rows.
+         */
+        team?: string;
+        /**
+         * Lower bound on `at` (inclusive): an RFC 3339 time, or a plain `YYYY-MM-DD` date meaning that UTC day from 00:00:00Z.
          */
         since?: string;
         /**
-         * RFC 3339 upper bound on `at` (exclusive).
+         * Upper bound on `at` (exclusive): an RFC 3339 time, or a plain `YYYY-MM-DD` date meaning the end of that UTC day (the next day's 00:00:00Z is the exclusive bound), so a plain `until` includes its day.
          */
         until?: string;
         /**
-         * Rows to return. Default 50, maximum 500.
+         * Rows to return. Default 50, maximum 500 (100 with `who=others_on_mine`, or `who=anyone` for anyone but a Cove admin).
          */
         limit?: number;
         /**
@@ -6563,7 +7696,7 @@ export type ListAuditData = {
 
 export type ListAuditErrors = {
     /**
-     * Malformed cursor, `vm` that is neither a VM name nor a UUID, or an unknown `kind` (`code` is `validation_failed`, `field` names the parameter).
+     * Malformed cursor or date, `vm` that is neither a VM name nor a UUID, an unknown `kind` or kind group, or a `key` that is ambiguous or names nothing you can see (`code` is `validation_failed`, `field` names the parameter).
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -6577,7 +7710,7 @@ export type ListAuditErrors = {
      */
     403: ScopeDeniedBody;
     /**
-     * `vm` names no VM, or one you cannot see.
+     * A `vm`, by name or id, names no VM, or one whose activity you cannot read.
      */
     404: ApiError;
     /**
@@ -6606,6 +7739,108 @@ export type ListAuditResponses = {
 };
 
 export type ListAuditResponse = ListAuditResponses[keyof ListAuditResponses];
+
+export type ListAuditFacetsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * One of `vm`, `user`, `kind`, `key`, `time`. Anything else is 400.
+         */
+        column: string;
+        /**
+         * A case-insensitive substring of a value or its label, applied before the 100-value cap. At most 200 characters.
+         */
+        q?: string;
+        /**
+         * VM name or id (UUID); repeat for several, as for `GET /api/audit`.
+         */
+        vm?: Array<string>;
+        /**
+         * Username filter, repeatable.
+         */
+        user?: Array<string>;
+        /**
+         * Exact event kind, repeatable.
+         */
+        kind?: Array<string>;
+        /**
+         * A named group of kinds, repeatable.
+         */
+        kind_group?: Array<string>;
+        /**
+         * API key name or id, repeatable.
+         */
+        key?: Array<string>;
+        /**
+         * API key id filter, repeatable.
+         */
+        key_id?: Array<string>;
+        /**
+         * Source IP filter, repeatable.
+         */
+        source_ip?: Array<string>;
+        /**
+         * Whose records, as for `GET /api/audit`: `me` (or absent), `others_on_mine`, `anyone` or `self`. The counts are of the rows that read shows.
+         */
+        who?: string;
+        /**
+         * Lower bound on `at` (inclusive): an RFC 3339 time, or a plain `YYYY-MM-DD` date.
+         */
+        since?: string;
+        /**
+         * Upper bound on `at` (exclusive): an RFC 3339 time, or a plain `YYYY-MM-DD` date (that whole UTC day is included).
+         */
+        until?: string;
+    };
+    url: '/api/audit/facets';
+};
+
+export type ListAuditFacetsErrors = {
+    /**
+     * An unknown or missing `column`, an over-long `q`, or a bad filter, as for `GET /api/audit` (`code` is `validation_failed`, `field` names the parameter).
+     *
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `audit:read`.
+     */
+    403: ScopeDeniedBody;
+    /**
+     * A `vm`, by name or id, names no VM, or one whose activity you cannot read.
+     */
+    404: ApiError;
+    /**
+     * `since` after `until`.
+     */
+    422: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type ListAuditFacetsError = ListAuditFacetsErrors[keyof ListAuditFacetsErrors];
+
+export type ListAuditFacetsResponses = {
+    /**
+     * The column's values with counts.
+     */
+    200: AuditFacets;
+};
+
+export type ListAuditFacetsResponse = ListAuditFacetsResponses[keyof ListAuditFacetsResponses];
 
 export type ListAllCheckpointsData = {
     body?: never;
@@ -7120,7 +8355,12 @@ export type UpdateImageResponse = UpdateImageResponses[keyof UpdateImageResponse
 export type StreamLifecycleEventsData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * `team` adds the events of the VMs of every team the caller is a live member of. Opt-in; any other value is a 400 `validation_failed` with `field: "include"`.
+         */
+        include?: string;
+    };
     url: '/api/lifecycle-events';
 };
 
@@ -7516,6 +8756,185 @@ export type UpdateSshKeyResponses = {
 
 export type UpdateSshKeyResponse = UpdateSshKeyResponses[keyof UpdateSshKeyResponses];
 
+export type ListMySavedViewsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * `activity`.
+         */
+        scope: string;
+    };
+    url: '/api/me/saved-views';
+};
+
+export type ListMySavedViewsErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * Not a person's own session.
+     */
+    404: ApiError;
+    /**
+     * Unknown scope.
+     */
+    422: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+};
+
+export type ListMySavedViewsError = ListMySavedViewsErrors[keyof ListMySavedViewsErrors];
+
+export type ListMySavedViewsResponses = {
+    /**
+     * The views.
+     */
+    200: Array<SavedView>;
+};
+
+export type ListMySavedViewsResponse = ListMySavedViewsResponses[keyof ListMySavedViewsResponses];
+
+export type SaveMySavedViewData = {
+    body: SaveSavedViewRequest;
+    path?: never;
+    query?: never;
+    url: '/api/me/saved-views';
+};
+
+export type SaveMySavedViewErrors = {
+    /**
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * Not a person's own session.
+     */
+    404: ApiError;
+    /**
+     * Bad scope, name or query, or the cap is reached.
+     */
+    422: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+};
+
+export type SaveMySavedViewError = SaveMySavedViewErrors[keyof SaveMySavedViewErrors];
+
+export type SaveMySavedViewResponses = {
+    /**
+     * Replaced the filters of the view of that name.
+     */
+    200: SavedView;
+    /**
+     * Saved as a new view.
+     */
+    201: SavedView;
+};
+
+export type SaveMySavedViewResponse = SaveMySavedViewResponses[keyof SaveMySavedViewResponses];
+
+export type DeleteMySavedViewData = {
+    body?: never;
+    path: {
+        /**
+         * The view's id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/me/saved-views/{id}';
+};
+
+export type DeleteMySavedViewErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * No such view of the caller's.
+     */
+    404: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+};
+
+export type DeleteMySavedViewError = DeleteMySavedViewErrors[keyof DeleteMySavedViewErrors];
+
+export type DeleteMySavedViewResponses = {
+    /**
+     * Deleted.
+     */
+    204: void;
+};
+
+export type DeleteMySavedViewResponse = DeleteMySavedViewResponses[keyof DeleteMySavedViewResponses];
+
+export type UpdateMySavedViewData = {
+    body: UpdateSavedViewRequest;
+    path: {
+        /**
+         * The view's id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/me/saved-views/{id}';
+};
+
+export type UpdateMySavedViewErrors = {
+    /**
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * No such view of the caller's.
+     */
+    404: ApiError;
+    /**
+     * Nothing to change, or a bad or taken name or a bad query.
+     */
+    422: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+};
+
+export type UpdateMySavedViewError = UpdateMySavedViewErrors[keyof UpdateMySavedViewErrors];
+
+export type UpdateMySavedViewResponses = {
+    /**
+     * The view after the change.
+     */
+    200: SavedView;
+};
+
+export type UpdateMySavedViewResponse = UpdateMySavedViewResponses[keyof UpdateMySavedViewResponses];
+
 export type ListSessionsData = {
     body?: never;
     path?: never;
@@ -7847,7 +9266,7 @@ export type ImportProjectSecretsErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -7903,7 +9322,7 @@ export type UnsetProjectSecretErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -7940,7 +9359,7 @@ export type SetProjectSecretData = {
 
 export type SetProjectSecretErrors = {
     /**
-     * Malformed `value_b64`/`exposure`/`lifetime`, or an invalid secret name.
+     * Malformed `value_b64`/`exposure`/`lifetime`, `lifetime` `setup_only` (only a VM's own secret may have it: a setup run reads no user, team or project secret), or an invalid secret name.
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -7970,7 +9389,7 @@ export type SetProjectSecretErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -8007,7 +9426,7 @@ export type RotateProjectSecretData = {
 
 export type RotateProjectSecretErrors = {
     /**
-     * Malformed `value_b64`/`exposure`/`lifetime`, or an invalid secret name.
+     * Malformed `value_b64`/`exposure`/`lifetime`, `lifetime` `setup_only` (only a VM's own secret may have it: a setup run reads no user, team or project secret), or an invalid secret name.
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -8052,6 +9471,64 @@ export type RotateProjectSecretResponses = {
 };
 
 export type RotateProjectSecretResponse = RotateProjectSecretResponses[keyof RotateProjectSecretResponses];
+
+export type GetQuotaHistoryData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * `user` or `team`.
+         */
+        scope: QuotaHistoryScope;
+        /**
+         * The username (`scope=user`) or team id (`scope=team`).
+         */
+        id: string;
+        /**
+         * `30` (the default) or `90`; any other value is a 400 `validation_failed` with `field: "days"`.
+         */
+        days?: number;
+    };
+    url: '/api/quotas/history';
+};
+
+export type GetQuotaHistoryErrors = {
+    /**
+     * `validation_failed`: a `days` other than 30 or 90, a `scope` other than `user` or `team`, a missing `id`, or another query key. `field` names the parameter.
+     *
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential.
+     */
+    401: ApiError;
+    /**
+     * `resource_not_found` (user) or `team_not_found` (team), for an unknown quota and for a caller who may not read it alike.
+     */
+    404: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type GetQuotaHistoryError = GetQuotaHistoryErrors[keyof GetQuotaHistoryErrors];
+
+export type GetQuotaHistoryResponses = {
+    /**
+     * The quota's history.
+     */
+    200: QuotaHistory;
+};
+
+export type GetQuotaHistoryResponse = GetQuotaHistoryResponses[keyof GetQuotaHistoryResponses];
 
 export type GetSystemStatusData = {
     body?: never;
@@ -8144,7 +9621,7 @@ export type ListTeamsErrors = {
      */
     401: ApiError;
     /**
-     * Caller is an API key that is not an admin key. Two producers answer this status and both send the same `ApiError` shape: the operation's own gate answers `{code: "admin_required"}`; the bearer listener's authorization layer answers `{code: "scope_denied", required}` before the operation runs.
+     * Caller is a team key, a service key or a connected app. Two producers answer this status and both send the same `ApiError` shape: the operation's own gate answers `{code: "admin_required"}`; the bearer listener's authorization layer answers `{code: "scope_denied", required}` before the operation runs.
      */
     403: ApiError;
     /**
@@ -8270,6 +9747,109 @@ export type DeleteTeamResponses = {
 
 export type DeleteTeamResponse = DeleteTeamResponses[keyof DeleteTeamResponses];
 
+export type ListTeamActivityData = {
+    body?: never;
+    path: {
+        /**
+         * The team's name.
+         */
+        name: string;
+    };
+    query?: {
+        /**
+         * VM name or id (UUID); repeat for several.
+         */
+        vm?: Array<string>;
+        /**
+         * Username filter, repeatable. Never matches a row a worker host made unless you are a Cove admin.
+         */
+        user?: Array<string>;
+        /**
+         * Exact event kind; repeatable.
+         */
+        kind?: Array<string>;
+        /**
+         * A named group of kinds, repeatable, as for `GET /api/audit`.
+         */
+        kind_group?: Array<string>;
+        /**
+         * API key name or id, repeatable, as for `GET /api/audit`.
+         */
+        key?: Array<string>;
+        /**
+         * API key id filter, repeatable (narrows your own rows only, unless you are a Cove admin).
+         */
+        key_id?: Array<string>;
+        /**
+         * Source IP filter, repeatable (narrows your own rows only, unless you are a Cove admin).
+         */
+        source_ip?: Array<string>;
+        /**
+         * Lower bound on `at` (inclusive): an RFC 3339 time, or a plain `YYYY-MM-DD` date meaning that UTC day from 00:00:00Z.
+         */
+        since?: string;
+        /**
+         * Upper bound on `at` (exclusive): an RFC 3339 time, or a plain `YYYY-MM-DD` date meaning the end of that UTC day (the next day's 00:00:00Z is the exclusive bound), so a plain `until` includes its day.
+         */
+        until?: string;
+        /**
+         * Rows to return. Default 50, maximum 100.
+         */
+        limit?: number;
+        /**
+         * Opaque cursor from a previous page's `next_cursor`.
+         */
+        cursor?: string;
+    };
+    url: '/api/teams/{name}/activity';
+};
+
+export type ListTeamActivityErrors = {
+    /**
+     * Malformed cursor, `vm` or unknown `kind`.
+     *
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The caller is a viewer of the team.
+     */
+    403: ApiError;
+    /**
+     * No such team, or the caller is not on it.
+     */
+    404: ApiError;
+    /**
+     * `since` after `until`.
+     */
+    422: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type ListTeamActivityError = ListTeamActivityErrors[keyof ListTeamActivityErrors];
+
+export type ListTeamActivityResponses = {
+    /**
+     * A page of the team's activity.
+     */
+    200: TeamActivityPage;
+};
+
+export type ListTeamActivityResponse = ListTeamActivityResponses[keyof ListTeamActivityResponses];
+
 export type DeleteTeamAdminData = {
     body?: never;
     path: {
@@ -8292,7 +9872,7 @@ export type DeleteTeamAdminErrors = {
      */
     401: ApiError;
     /**
-     * Non-admin caller (`admin_required`).
+     * Caller may not change this team's admins (`admin_required`).
      */
     403: ApiError;
     /**
@@ -8300,7 +9880,7 @@ export type DeleteTeamAdminErrors = {
      */
     404: ApiError;
     /**
-     * Not a valid user name; machine principals hold no role (`validation_failed`).
+     * Not a valid user name (machine principals hold no role), or the person is the team's last admin and `[teams] member_rights` is on (`validation_failed`).
      */
     422: ApiError;
     /**
@@ -8348,7 +9928,7 @@ export type PutTeamAdminErrors = {
      */
     401: ApiError;
     /**
-     * Non-admin caller (`admin_required`), or the person is disabled (`user_disabled`).
+     * Caller may not change this team's admins (`admin_required`), or the person is disabled (`user_disabled`).
      */
     403: ApiError;
     /**
@@ -8404,7 +9984,7 @@ export type ListTeamMembersErrors = {
      */
     403: ScopeDeniedBody;
     /**
-     * No such team, or the caller is neither an administrator nor a member of it. The two answers are identical: the roster does not distinguish a team you cannot see from one that does not exist. `GET /api/teams` lists team names to every session.
+     * No such team, or the caller is neither an administrator nor a member of it. The two answers are identical: the roster does not distinguish a team you cannot see from one that does not exist. `GET /api/teams` lists only the caller's own teams (every team for an administrator).
      */
     404: ApiError;
     /**
@@ -8432,7 +10012,7 @@ export type ListTeamMembersResponse = ListTeamMembersResponses[keyof ListTeamMem
 
 export type CreateTeamMemberData = {
     /**
-     * Username to add.
+     * Username to add, and optionally the role (`member`, `admin` or `viewer`).
      */
     body: AddMemberRequest;
     path: {
@@ -8463,7 +10043,7 @@ export type CreateTeamMemberErrors = {
      */
     404: ApiError;
     /**
-     * The username is not a valid user name (empty, longer than 255 bytes, leading or trailing whitespace, a character outside printable ASCII or one of `<`, `>`, `:`, `/`, `\`, or the reserved `<public>`), or is already a member.
+     * The username is not a valid user name (empty, longer than 255 bytes, leading or trailing whitespace, a character outside printable ASCII or one of `<`, `>`, `:`, `/`, `\`, or the reserved `<public>`), the role is not `admin`, `member` or `viewer`, the person is already a member, or `role` is `admin` or `viewer` and the server does not have `[teams] member_rights` on, which is the default ("not enabled on this server"; only an admin caller is told).
      */
     422: ApiError;
     /**
@@ -8517,6 +10097,10 @@ export type DeleteTeamMemberErrors = {
      */
     404: ApiError;
     /**
+     * The member is the team's last admin and `[teams] member_rights` is on (`validation_failed`).
+     */
+    422: ApiError;
+    /**
      * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
      *
      * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
@@ -8538,6 +10122,69 @@ export type DeleteTeamMemberResponses = {
 };
 
 export type DeleteTeamMemberResponse = DeleteTeamMemberResponses[keyof DeleteTeamMemberResponses];
+
+export type PutTeamMemberData = {
+    /**
+     * The role to set.
+     */
+    body: PutTeamMemberRequest;
+    path: {
+        /**
+         * Team name.
+         */
+        name: string;
+        /**
+         * The member.
+         */
+        username: string;
+    };
+    query?: never;
+    url: '/api/teams/{name}/members/{username}';
+};
+
+export type PutTeamMemberErrors = {
+    /**
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * Non-admin caller (`admin_required`), or the person is disabled (`user_disabled`).
+     */
+    403: ApiError;
+    /**
+     * No such team or member (`resource_not_found`).
+     */
+    404: ApiError;
+    /**
+     * Not a valid user name (machine principals hold no role), a role that is not `admin`, `member` or `viewer`, or the server does not have `[teams] member_rights` on, which is the default (`validation_failed`, "not enabled on this server"). Only an admin caller is told the last.
+     */
+    422: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type PutTeamMemberError = PutTeamMemberErrors[keyof PutTeamMemberErrors];
+
+export type PutTeamMemberResponses = {
+    /**
+     * Whether the role changed, the VMs returned to personal and the team keys the person minted.
+     */
+    200: TeamMemberRoleResponse;
+};
+
+export type PutTeamMemberResponse = PutTeamMemberResponses[keyof PutTeamMemberResponses];
 
 export type ListTeamSecretsData = {
     body?: never;
@@ -8636,7 +10283,7 @@ export type ImportTeamSecretsErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -8692,7 +10339,7 @@ export type UnsetTeamSecretErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -8729,7 +10376,7 @@ export type SetTeamSecretData = {
 
 export type SetTeamSecretErrors = {
     /**
-     * Malformed `value_b64`/`exposure`/`lifetime`, or an invalid secret name.
+     * Malformed `value_b64`/`exposure`/`lifetime`, `lifetime` `setup_only` (only a VM's own secret may have it: a setup run reads no user, team or project secret), or an invalid secret name.
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -8759,7 +10406,7 @@ export type SetTeamSecretErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -8796,7 +10443,7 @@ export type RotateTeamSecretData = {
 
 export type RotateTeamSecretErrors = {
     /**
-     * Malformed `value_b64`/`exposure`/`lifetime`, or an invalid secret name.
+     * Malformed `value_b64`/`exposure`/`lifetime`, `lifetime` `setup_only` (only a VM's own secret may have it: a setup run reads no user, team or project secret), or an invalid secret name.
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -9049,7 +10696,7 @@ export type ImportUserSecretsErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -9105,7 +10752,7 @@ export type UnsetUserSecretErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -9142,7 +10789,7 @@ export type SetUserSecretData = {
 
 export type SetUserSecretErrors = {
     /**
-     * Malformed `value_b64`/`exposure`/`lifetime`, or an invalid secret name.
+     * Malformed `value_b64`/`exposure`/`lifetime`, `lifetime` `setup_only` (only a VM's own secret may have it: a setup run reads no user, team or project secret), or an invalid secret name.
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -9172,7 +10819,7 @@ export type SetUserSecretErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -9209,7 +10856,7 @@ export type RotateUserSecretData = {
 
 export type RotateUserSecretErrors = {
     /**
-     * Malformed `value_b64`/`exposure`/`lifetime`, or an invalid secret name.
+     * Malformed `value_b64`/`exposure`/`lifetime`, `lifetime` `setup_only` (only a VM's own secret may have it: a setup run reads no user, team or project secret), or an invalid secret name.
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -9303,6 +10950,10 @@ export type ListVmsData = {
          */
         cursor?: string;
         /**
+         * `team` adds the VMs of every team the caller is a live member of to the result and labels every row with `reach` (`yours` or `team`; `shared` is reserved and not sent yet), with `team` and `owner` where they apply. Opt-in: without it the result is the caller's own VMs and those shared with them. Any other value is a 400 `validation_failed` with `field: "include"`.
+         */
+        include?: string;
+        /**
          * Repeatable tag filter with AND semantics, e.g. `?tag=env=prod&tag=region=eu`. Each must be `key=value` with a non-empty key, split on the first `=` (an empty value matches a tag set to the empty string). An entry without `=`, or with an empty key, is a 400 `validation_failed` with `field: "tag"`; there is no key-only filter.
          */
         tag?: Array<string>;
@@ -9312,7 +10963,7 @@ export type ListVmsData = {
 
 export type ListVmsErrors = {
     /**
-     * `validation_failed`: a query key other than `state`, `tag`, `limit` or `cursor`, an unknown `state`, a `tag` that is not `key=value`, a `limit` of 0, or an unparseable `cursor`. `field` names the parameter.
+     * `validation_failed`: a query key other than `state`, `tag`, `limit`, `cursor` or `include`, an `include` other than `team`, an unknown `state`, a `tag` that is not `key=value`, a `limit` of 0, or an unparseable `cursor`. `field` names the parameter.
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -9360,7 +11011,7 @@ export type CreateVmData = {
 
 export type CreateVmErrors = {
     /**
-     * Malformed request body, a refused name: one outside the name rule (3-30 characters, lowercase letters, digits and hyphens, no leading or trailing hyphen), starting with a reserved prefix (`pool-`, `capture-`, `oci-bootstrap-`), being the reserved name `warpgate` or the name reserved for the web UI's host, or held by a bastion target this server may not take over, or a bad entry in `initial_tags`. The two answer with different bodies, so the schema is a union of both: the name refusal answers `invalid_vm_name` with `field: "name"` and echoes the rejected name in `name`; a malformed body answers the `ApiError` envelope with `validation_failed`, and a bad tag answers it with the tag code (`tag_invalid_key`, `tag_reserved_prefix` for a key starting `cove:`, which only Cove sets, `tag_invalid_value`, and `tag_invalid` for a `project` tag whose project the caller is not a member of). Nothing is reserved.
+     * Malformed request body, a refused name: one outside the name rule (3-30 characters, lowercase letters, digits and hyphens, no leading or trailing hyphen), starting with a reserved prefix (`pool-`, `capture-`, `oci-bootstrap-`), ending with `-desktop`, being the reserved name `warpgate` or the name reserved for the web UI's host, or held by a bastion target this server may not take over, or a bad entry in `initial_tags`. The two answer with different bodies, so the schema is a union of both: the name refusal answers `invalid_vm_name` with `field: "name"` and echoes the rejected name in `name`; a malformed body answers the `ApiError` envelope with `validation_failed`, and a bad tag answers it with the tag code (`tag_invalid_key`, `tag_reserved_prefix` for a key starting `cove:`, which only Cove sets, `tag_invalid_value`, and `tag_invalid` for a `project` tag whose project the caller is not a member of). Nothing is reserved.
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -9370,9 +11021,13 @@ export type CreateVmErrors = {
      */
     401: ApiError;
     /**
-     * Refused. Two producers answer this status. The operation answers `admin_required` (`ApiError`) when the body sets `nested_virt` and the caller is neither in the server's `[auth] admins` nor in its `[auth] nested_virt_users`, or is an admin whose API key lacks `admin:vms:nested-virt`, or a listed user whose API key lacks `vms:nested-virt`, and `scope_denied` with `required: "tags:write"` when `initial_tags` is not empty and the key lacks `tags:write` (nothing is reserved). The bearer listener answers `scope_denied` with `required` before the operation runs when the key lacks `vms:write`.
+     * Refused. Two producers answer this status. The operation answers `admin_required` (`ApiError`) when the body sets `nested_virt` and the caller is neither in the server's `[auth] admins` nor in its `[auth] nested_virt_users`, or is an admin whose API key lacks `admin:vms:nested-virt`, or a listed user whose API key lacks `vms:nested-virt`, or the body sets `host` and the caller is neither an admin nor in `[auth] choose_host_users`, and `scope_denied` with `required: "tags:write"` when `initial_tags` is not empty and the key lacks `tags:write` (nothing is reserved). The bearer listener answers `scope_denied` with `required` before the operation runs when the key lacks `vms:write`.
      */
     403: ApiError;
+    /**
+     * `team_not_found`: the body's `team` does not exist, or the caller is not in it (one answer for both; an administrator is excepted).
+     */
+    404: ApiError;
     /**
      * The requested name is already taken (or still in cooldown after a delete or rename), admission/quota refused the create, or `initial_tags` has more than 50 entries (49 on a VM an agent creates, which Cove tags `cove:created-by: agent`). These answer with different bodies, so the schema is a union of them: the name conflict returns `vm_name_taken` with `name` and an optional `retry_after_secs`, the denial returns a `DenyReason`, and too many tags returns the `ApiError` envelope with `too_many_tags`.
      */
@@ -9411,7 +11066,12 @@ export type CreateVmResponse2 = CreateVmResponses[keyof CreateVmResponses];
 export type StreamAllVmEventsData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * `team` adds the VMs of every team the caller is a live member of. Opt-in; any other value is a 400 `validation_failed` with `field: "include"`.
+         */
+        include?: string;
+    };
     url: '/api/vms/events';
 };
 
@@ -9773,6 +11433,205 @@ export type RevokeVmAccessResponses = {
 
 export type RevokeVmAccessResponse = RevokeVmAccessResponses[keyof RevokeVmAccessResponses];
 
+export type ClearVmAttentionData = {
+    body?: never;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/attention';
+};
+
+export type ClearVmAttentionErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `attention:write`.
+     */
+    403: ScopeDeniedBody;
+    /**
+     * No such VM, or the caller lacks the SSH right on it.
+     */
+    404: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type ClearVmAttentionError = ClearVmAttentionErrors[keyof ClearVmAttentionErrors];
+
+export type ClearVmAttentionResponses = {
+    /**
+     * Cleared, or there was none (`existed` says which).
+     */
+    200: RemovalResponse;
+};
+
+export type ClearVmAttentionResponse = ClearVmAttentionResponses[keyof ClearVmAttentionResponses];
+
+export type GetVmAttentionData = {
+    body?: never;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/attention';
+};
+
+export type GetVmAttentionErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `vms:read`.
+     */
+    403: ScopeDeniedBody;
+    /**
+     * No such VM, or not visible to the caller.
+     */
+    404: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type GetVmAttentionError = GetVmAttentionErrors[keyof GetVmAttentionErrors];
+
+export type GetVmAttentionResponses = {
+    /**
+     * The signal's state.
+     */
+    200: AttentionStatus;
+};
+
+export type GetVmAttentionResponse = GetVmAttentionResponses[keyof GetVmAttentionResponses];
+
+export type RaiseVmAttentionData = {
+    /**
+     * The one-line reason.
+     */
+    body: RaiseAttentionRequest;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/attention';
+};
+
+export type RaiseVmAttentionErrors = {
+    /**
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `attention:write`.
+     */
+    403: ScopeDeniedBody;
+    /**
+     * No such VM, or the caller lacks the SSH right on it.
+     */
+    404: ApiError;
+    /**
+     * The reason is not one line of plain text within the limits.
+     */
+    422: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type RaiseVmAttentionError = RaiseVmAttentionErrors[keyof RaiseVmAttentionErrors];
+
+export type RaiseVmAttentionResponses = {
+    /**
+     * Raised, or refreshed.
+     */
+    200: RaiseOutcome;
+};
+
+export type RaiseVmAttentionResponse = RaiseVmAttentionResponses[keyof RaiseVmAttentionResponses];
+
+export type GetVmAttentionMessageData = {
+    body?: never;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/attention/message';
+};
+
+export type GetVmAttentionMessageErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * No such VM, or not visible to the caller.
+     */
+    404: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+};
+
+export type GetVmAttentionMessageError = GetVmAttentionMessageErrors[keyof GetVmAttentionMessageErrors];
+
+export type GetVmAttentionMessageResponses = {
+    /**
+     * The signal.
+     */
+    200: AttentionMessage;
+    /**
+     * The VM has no signal.
+     */
+    204: void;
+};
+
+export type GetVmAttentionMessageResponse = GetVmAttentionMessageResponses[keyof GetVmAttentionMessageResponses];
+
 export type SetVmAutoPauseData = {
     body: UpdateAutoPauseRequest;
     path: {
@@ -9969,9 +11828,9 @@ export type ConnectVmErrors = {
      */
     401: ApiError;
     /**
-     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `vms:write`.
+     * `scope_denied` (`ScopeDeniedBody`, with `required: "vms:write"`) before the operation runs when the key lacks `vms:write`. The operation answers `vm_access_denied` (`ApiError`) when the VM is hibernated and the caller may connect to it but not start and stop it, and `user_disabled` (`ApiError`) when the VM is paused or hibernated and its owner is disabled.
      */
-    403: ScopeDeniedBody;
+    403: VmConnectForbiddenResponse;
     /**
      * No such VM, or not visible to the caller.
      */
@@ -10124,6 +11983,154 @@ export type StreamVmConsoleResponses = {
 };
 
 export type StreamVmConsoleResponse = StreamVmConsoleResponses[keyof StreamVmConsoleResponses];
+
+export type GetVmDesktopData = {
+    body?: never;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/desktop';
+};
+
+export type GetVmDesktopErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `vms:read`.
+     */
+    403: ScopeDeniedBody;
+    /**
+     * No such VM, or not visible to the caller.
+     */
+    404: ApiError;
+    /**
+     * The VM has no desktop (`desktop_not_supported`).
+     */
+    409: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type GetVmDesktopError = GetVmDesktopErrors[keyof GetVmDesktopErrors];
+
+export type GetVmDesktopResponses = {
+    /**
+     * Where the desktop stands.
+     */
+    200: VmDesktop;
+};
+
+export type GetVmDesktopResponse = GetVmDesktopResponses[keyof GetVmDesktopResponses];
+
+export type SetVmDesktopData = {
+    body: SetVmDesktopRequest;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/desktop';
+};
+
+export type SetVmDesktopErrors = {
+    /**
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `vms:exec`.
+     */
+    403: ScopeDeniedBody;
+    /**
+     * No such VM, or not visible to the caller.
+     */
+    404: ApiError;
+    /**
+     * The VM has no desktop (`desktop_not_supported`).
+     */
+    409: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type SetVmDesktopError = SetVmDesktopErrors[keyof SetVmDesktopErrors];
+
+export type SetVmDesktopResponses = {
+    /**
+     * The switch was accepted; the status as it stands now.
+     */
+    202: VmDesktop;
+};
+
+export type SetVmDesktopResponse = SetVmDesktopResponses[keyof SetVmDesktopResponses];
+
+export type RecordVmDesktopOpenedData = {
+    body?: never;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/desktop/opened';
+};
+
+export type RecordVmDesktopOpenedErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * No such VM, or the caller lacks the SSH right on it.
+     */
+    404: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+};
+
+export type RecordVmDesktopOpenedError = RecordVmDesktopOpenedErrors[keyof RecordVmDesktopOpenedErrors];
+
+export type RecordVmDesktopOpenedResponses = {
+    /**
+     * The row was written.
+     */
+    204: void;
+};
+
+export type RecordVmDesktopOpenedResponse = RecordVmDesktopOpenedResponses[keyof RecordVmDesktopOpenedResponses];
 
 export type StreamVmEventsData = {
     body?: never;
@@ -10367,7 +12374,11 @@ export type ExecVmWithSecretsErrors = {
      */
     429: ApiError;
     /**
-     * `[secrets] enabled = false` on this host.
+     * A `setup_tag` run whose command failed part way (the exec failed after the secrets were sent) answers 500 `internal_error`: the command may have run and must not be run again blindly. The text says the tag's setup secrets are deleted from Cove and their removal from the VM is confirmed or retried; when the delete of the tag's rows failed it says instead that they are not confirmed deleted, and that a later run with the same setup tag would send them again, so they are to be deleted with `cove secret unset`.
+     */
+    500: ApiError;
+    /**
+     * `[secrets] enabled = false` on this host (`feature_disabled`). A `setup_tag` run answers 503 in two more cases. `unavailable`: the wipe its secrets owe the guest could not be recorded, the command did not run, and the same request can be sent again. `setup_wipe_unconfirmed`: the command ran and the guest did not confirm the wipe (or the delete of the tag's rows failed), the output is not returned, and the command must not be run again expecting those secrets. The setup secrets are deleted from Cove and their removal from the VM is retried, unless the text says they are not confirmed deleted (the delete of the tag's rows failed): a later run with the same setup tag would then send them again, so they are to be deleted with `cove secret unset`.
      */
     503: ApiError;
 };
@@ -10455,9 +12466,9 @@ export type SetVmExpiryErrors = {
      */
     401: SensitiveOpUnauthorizedResponse;
     /**
-     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `vms:write`.
+     * Refused. Two producers answer this status. The bearer listener answers `scope_denied` (`ScopeDeniedBody`, with `required: "vms:write"`) before the operation runs when the key lacks `vms:write`. The operation answers `vm_access_denied` (`ApiError`) when the change brings the VM's deletion forward and the caller may edit its expiry but not delete the VM; the message says who may, naming the owner and the team as the caller's own lists do.
      */
-    403: ScopeDeniedBody;
+    403: VmExpiryForbiddenResponse;
     /**
      * No such VM, or not visible to the caller.
      */
@@ -10935,6 +12946,218 @@ export type RevokeVmInviteResponses = {
 
 export type RevokeVmInviteResponse = RevokeVmInviteResponses[keyof RevokeVmInviteResponses];
 
+export type WithdrawVmOwnerOfferData = {
+    body?: never;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/owner-offer';
+};
+
+export type WithdrawVmOwnerOfferErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `access:write`.
+     */
+    403: ScopeDeniedBody;
+    /**
+     * No such VM, not visible to the caller, or no pending offer.
+     */
+    404: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type WithdrawVmOwnerOfferError = WithdrawVmOwnerOfferErrors[keyof WithdrawVmOwnerOfferErrors];
+
+export type WithdrawVmOwnerOfferResponses = {
+    /**
+     * Withdrawn.
+     */
+    204: void;
+};
+
+export type WithdrawVmOwnerOfferResponse = WithdrawVmOwnerOfferResponses[keyof WithdrawVmOwnerOfferResponses];
+
+export type GetVmOwnerOfferData = {
+    body?: never;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/owner-offer';
+};
+
+export type GetVmOwnerOfferErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `access:read`.
+     */
+    403: ScopeDeniedBody;
+    /**
+     * No such VM, not visible to the caller, or no pending offer.
+     */
+    404: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type GetVmOwnerOfferError = GetVmOwnerOfferErrors[keyof GetVmOwnerOfferErrors];
+
+export type GetVmOwnerOfferResponses = {
+    /**
+     * The offer.
+     */
+    200: OwnerOfferDetailDto;
+};
+
+export type GetVmOwnerOfferResponse = GetVmOwnerOfferResponses[keyof GetVmOwnerOfferResponses];
+
+export type OfferVmOwnerData = {
+    body: OfferVmOwnerRequest;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/owner-offer';
+};
+
+export type OfferVmOwnerErrors = {
+    /**
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The named person is not a current member of the VM's team, or the VM has nested virtualisation and the caller is not an administrator.
+     */
+    403: ApiError;
+    /**
+     * No such VM, or not visible to the caller.
+     */
+    404: ApiError;
+    /**
+     * The VM already has a pending offer, or is still being created, or its owner or team changed meanwhile.
+     */
+    409: ApiError;
+    /**
+     * The VM is owned by a team or a service key, it has no team, the recipient already owns it, or is a team or service account.
+     */
+    422: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type OfferVmOwnerError = OfferVmOwnerErrors[keyof OfferVmOwnerErrors];
+
+export type OfferVmOwnerResponses = {
+    /**
+     * The pending offer.
+     */
+    200: OwnerOfferDto;
+};
+
+export type OfferVmOwnerResponse = OfferVmOwnerResponses[keyof OfferVmOwnerResponses];
+
+export type AcceptVmOwnerOfferData = {
+    body?: never;
+    path: {
+        /**
+         * VM name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/vms/{name}/owner-offer/accept';
+};
+
+export type AcceptVmOwnerOfferErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `access:write`.
+     */
+    403: ScopeDeniedBody;
+    /**
+     * No such VM, no pending offer or it lapsed, or the caller may not accept it.
+     */
+    404: ApiError;
+    /**
+     * The VM's owner, team or offer changed while it was being accepted; read it and try again.
+     */
+    409: ApiError;
+    /**
+     * The VM runs on another host, which may not be given the stored secrets of the caller, their teams or the VM's project, or which the operator keeps the caller's or the team's VMs off. The offer stays pending. Only an administrator is told which host and why.
+     */
+    422: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type AcceptVmOwnerOfferError = AcceptVmOwnerOfferErrors[keyof AcceptVmOwnerOfferErrors];
+
+export type AcceptVmOwnerOfferResponses = {
+    /**
+     * Accepted.
+     */
+    200: OwnerAcceptDto;
+};
+
+export type AcceptVmOwnerOfferResponse = AcceptVmOwnerOfferResponses[keyof AcceptVmOwnerOfferResponses];
+
 export type PauseVmData = {
     body?: never;
     path: {
@@ -11227,7 +13450,7 @@ export type CreateVmPortInviteResponse = CreateVmPortInviteResponses[keyof Creat
 
 export type SetVmPortPublicData = {
     /**
-     * The desired public-access flag.
+     * The desired public-access flag, and `allow_desktop` to name the desktop.
      */
     body: SetPublicRequest;
     path: {
@@ -11281,10 +13504,12 @@ export type SetVmPortPublicError = SetVmPortPublicErrors[keyof SetVmPortPublicEr
 
 export type SetVmPortPublicResponses = {
     /**
-     * Updated.
+     * Updated. `warnings` says what the caller should know about a change that went ahead anyway, such as a port made private whose gateway target could not be updated.
      */
-    200: unknown;
+    200: SetPortPublicResponse;
 };
+
+export type SetVmPortPublicResponse = SetVmPortPublicResponses[keyof SetVmPortPublicResponses];
 
 export type SetVmPrimaryPortData = {
     /**
@@ -11496,7 +13721,7 @@ export type RenameVmErrors = {
      */
     429: ApiError;
     /**
-     * The bastion refused to move the VM's targets. The rename was undone and the VM keeps its name; retry.
+     * The bastion refused to move the VM's targets. The rename was undone and the VM keeps its name; retry. A 502 with code `internal_error` is instead a remote core's answer that could not be read, so the rename may have happened; check the VM's name before retrying.
      */
     502: ApiError;
     /**
@@ -11723,7 +13948,7 @@ export type ImportVmSecretsErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -11779,7 +14004,7 @@ export type DeleteVmSecretErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -11816,7 +14041,7 @@ export type SetVmSecretData = {
 
 export type SetVmSecretErrors = {
     /**
-     * Malformed `value_b64`/`exposure`/`lifetime`, or an invalid secret name.
+     * Malformed `value_b64`/`exposure`/`lifetime`, `lifetime` `setup_only` without a non-empty `setup_tag`, or an invalid secret name.
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -11846,7 +14071,7 @@ export type SetVmSecretErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -11883,7 +14108,7 @@ export type RotateVmSecretData = {
 
 export type RotateVmSecretErrors = {
     /**
-     * Malformed `value_b64`/`exposure`/`lifetime`, or an invalid secret name.
+     * Malformed `value_b64`/`exposure`/`lifetime`, `lifetime` `setup_only` without a non-empty `setup_tag`, or an invalid secret name.
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -11913,7 +14138,7 @@ export type RotateVmSecretErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host.
+     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
      */
     503: ApiError;
 };
@@ -12149,9 +14374,9 @@ export type StopVmErrors = {
      */
     401: ApiError;
     /**
-     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `vms:write`.
+     * Refused. Two producers answer this status. The bearer listener answers `scope_denied` (`ScopeDeniedBody`, with `required: "vms:write"`) before the operation runs when the key lacks `vms:write`. The operation answers `vm_access_denied` (`ApiError`) when the VM is deleted when it stops and the caller may power it but not delete it; nothing changes, and the message says who may stop it, naming the owner and the team as the caller's own lists do, and says to pause the VM instead.
      */
-    403: ScopeDeniedBody;
+    403: VmStopForbiddenResponse;
     /**
      * No such VM, or not visible to the caller.
      */
@@ -12176,10 +14401,12 @@ export type StopVmError = StopVmErrors[keyof StopVmErrors];
 
 export type StopVmResponses = {
     /**
-     * Shutdown accepted. No body; teardown continues in the background.
+     * Shutdown accepted; teardown continues in the background. `schedules_deletion` says whether this stop schedules the VM's deletion, with a sentence saying so in `message`. `stop_timeout_secs` is how long the VM gets to shut down before its power is cut. A client declaring an API version below 11 gets the same 202 without a body.
      */
-    202: unknown;
+    202: StopVmAnswer;
 };
+
+export type StopVmResponse = StopVmResponses[keyof StopVmResponses];
 
 export type ListVmTagsData = {
     body?: never;
@@ -12332,6 +14559,10 @@ export type SetVmTagErrors = {
      */
     409: ApiError;
     /**
+     * The VM runs on another host, which may not be given stored secrets, and a `project` tag can bring a project's secrets there. Only an administrator is told which host and why.
+     */
+    422: ApiError;
+    /**
      * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
      *
      * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
@@ -12372,15 +14603,15 @@ export type UnsetVmTeamErrors = {
      */
     401: ApiError;
     /**
-     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `vms:write`.
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `access:write`.
      */
     403: ScopeDeniedBody;
     /**
-     * No such VM, or not visible to the caller.
+     * No such VM, not visible to the caller, or no such team or the caller is not in it (code `team_not_found` for the team; one answer, so a team the caller cannot see is not told from one that does not exist; an administrator is excepted).
      */
     404: ApiError;
     /**
-     * The VM is owned by a service key and stays on its team.
+     * The VM is owned by a service key or by a team and stays on its team.
      */
     422: ApiError;
     /**
@@ -12432,7 +14663,7 @@ export type SetVmTeamErrors = {
      */
     403: ApiError;
     /**
-     * No such VM, or not visible to the caller.
+     * No such VM, not visible to the caller, or no such team or the caller is not in it (code `team_not_found` for the team; one answer, so a team the caller cannot see is not told from one that does not exist; an administrator is excepted).
      */
     404: ApiError;
     /**
@@ -12609,9 +14840,9 @@ export type WakeVmErrors = {
      */
     401: ApiError;
     /**
-     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `vms:write`.
+     * Refused. Two producers answer this status. The bearer listener answers `scope_denied` (`ScopeDeniedBody`, with `required: "vms:write"`) before the operation runs when the key lacks `vms:write`. The operation answers `destructive_not_granted` (`ApiError`) when the credential may not run destructive operations and named a `checkpoint_id`: such a credential wakes a VM only without one.
      */
-    403: ScopeDeniedBody;
+    403: VmWakeForbiddenResponse;
     /**
      * `name` or `checkpoint_id` not found, or not visible to the caller (404-over-403: an existing checkpoint the caller does not own returns the same body as a missing one).
      */
@@ -12657,7 +14888,7 @@ export type CloneVmData = {
 
 export type CloneVmErrors = {
     /**
-     * `source_checkpoint_id` is not a valid UUID, or `new_vm_name` is refused: outside the name rule (3-30 characters, lowercase letters, digits and hyphens, no leading or trailing hyphen), starting with a reserved prefix (`pool-`, `capture-`, `oci-bootstrap-`), being the reserved name `warpgate` or the name reserved for the web UI's host, or held by a bastion target this server may not take over. The two answer with different bodies, so the schema is a union of both: the name refusal answers `invalid_vm_name` with `field: "name"` and echoes the rejected name in `name`; a bad `source_checkpoint_id` answers the `ApiError` envelope with `validation_failed`, and a bad entry in `tags` answers it with the tag code (`tag_invalid_key`, `tag_reserved_prefix`, `tag_invalid_value`, and `tag_invalid` for a `project` tag whose project the caller is not a member of).
+     * `source_checkpoint_id` is not a valid UUID, or `new_vm_name` is refused: outside the name rule (3-30 characters, lowercase letters, digits and hyphens, no leading or trailing hyphen), starting with a reserved prefix (`pool-`, `capture-`, `oci-bootstrap-`), ending with `-desktop`, being the reserved name `warpgate` or the name reserved for the web UI's host, or held by a bastion target this server may not take over. The two answer with different bodies, so the schema is a union of both: the name refusal answers `invalid_vm_name` with `field: "name"` and echoes the rejected name in `name`; a bad `source_checkpoint_id` answers the `ApiError` envelope with `validation_failed`, and a bad entry in `tags` answers it with the tag code (`tag_invalid_key`, `tag_reserved_prefix`, `tag_invalid_value`, and `tag_invalid` for a `project` tag whose project the caller is not a member of).
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -12679,7 +14910,7 @@ export type CloneVmErrors = {
      */
     409: VmCloneConflictResponse;
     /**
-     * An override is out of bounds (`validation_failed`): in `ttl_policy`, an `on_stop` that deletes after a delay needs a delay of 60 to 315360000 seconds (ten years), and `max_lifetime_secs` must be absent or 3600 to 315360000; in `auto_pause_policy`, `idle_timeout_secs` must be between 60 and 86400.
+     * An override is out of bounds (`validation_failed`): in `ttl_policy`, an `on_stop` that deletes after a delay needs a delay of 60 to 315360000 seconds (ten years), and `max_lifetime_secs` must be absent or 3600 to 315360000; in `auto_pause_policy`, `idle_timeout_secs` must be between 60 and 86400. Or the source runs on another host, which may not be given the stored secrets of the clone's owner, their teams or its project (`validation_failed`); only an administrator is told which host and why.
      */
     422: ApiError;
     /**
