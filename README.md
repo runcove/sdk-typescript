@@ -761,8 +761,8 @@ and must be an admin key (minted with `cove key create --admin`, short-lived);
 an ordinary or pre-upgrade key with the scope gets 403 `admin_required`.
 An admin key cannot be minted or rotated over the bearer API at all
 (`client.keys.create({ admin_key: true })` with any `cvk_` key, admin key or
-not, gets 403): mint it from a signed-in session, today `cove key create --admin` over SSH or
-in the REPL, because the web UI has no control for it yet.
+not, gets 403): mint it with `cove key create --admin` on your own computer, after a recent
+browser sign-in (`cove login`); the SSH shell and the web UI are refused.
 An admin key can still mint and rotate ordinary keys.
 Either refusal is a 403 `PermissionDeniedError`. Each method's JSDoc names its
 scope and notable statuses.

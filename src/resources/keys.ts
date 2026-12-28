@@ -60,12 +60,10 @@ export class KeysResource {
    *   the general cap). Only an administrator (`[auth] admins`) may mint one
    *   (403 otherwise). Never with `team` or `service`.
    *   An admin key cannot be minted over the bearer API at all: any API key,
-   *   admin key or not, gets 403. Mint it from a signed-in session, never
-   *   with a `cvk_` key. From the SDK that means a client built with a
-   *   `ticket`; `cove key create --admin` over SSH or in the REPL, or from a
-   *   CLI signed in through the browser with `cove login` (not `--api-key`),
-   *   does the same. The web UI is a session too, but has no control for it
-   *   yet. Creating a key is sudo-gated: a ticket older than `[daemon]
+   *   admin key or not, gets 403. Mint it with `cove key create --admin`
+   *   on your own computer, from a CLI signed in through the browser with
+   *   `cove login` (not `--api-key`). The SSH shell and the web UI get 403
+   *   `ticket_required`. Creating a key is sudo-gated: a ticket older than `[daemon]
    *   sudo_window_secs` (default 900 seconds) gets 401 `sudo_required`
    *   (`AuthenticationError`) until a fresh `cove login`. Rotating one is refused over an API key in the same
    *   way. An admin key can still mint and rotate ordinary keys.

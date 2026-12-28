@@ -3044,8 +3044,11 @@ export type ProxyUrlInfo = {
     desktop_url?: string | null;
     ports: Array<ProxyPortInfo>;
     /**
-     * The VM's SSH address through the bastion. Empty when the server has
-     * no bastion (a Mac cove built without the embedded Warpgate).
+     * The VM's SSH address through the bastion, `ssh://<user>@<host>:<port>/<vm>`.
+     * `<user>` is the person who asks, percent-encoded. For the key of a team, a
+     * service or an administrator it is the VM's owner if the key's lists name
+     * them, else `user`. Empty when the server has no bastion (a Mac cove built
+     * without the embedded Warpgate).
      */
     ssh_url: string;
     vm_name: string;
@@ -4404,6 +4407,14 @@ export type TeamSummary = {
      * predate it (`ProfileSummary::team_admin_of` is the older answer).
      */
     role?: string | null;
+    /**
+     * The usernames of the team's own admins, by name; empty when the team has
+     * none. The same names, for the same people, as the `admin` rows of
+     * `GET /api/teams/{name}/members`. Absent when they could not be read just
+     * now, on the answer to a create, and from servers that predate the field:
+     * absent means "not known", never "none".
+     */
+    team_admins?: Array<string> | null;
 };
 
 /**
@@ -7428,7 +7439,7 @@ export type CreateApiKeyErrors = {
      */
     401: SensitiveOpUnauthorizedResponse;
     /**
-     * Team-key mint by anyone but a fleet admin or that team's admin, or by that team's admin from an API key rather than a signed-in session; service-key mint by a non-admin; an admin-key mint (`admin_key: true`) by a non-admin or from any API key rather than a signed-in session; or a mint of a personal key holding `network:write` from any API key rather than a signed-in session.
+     * Team-key mint by anyone but a fleet admin or that team's admin, or by that team's admin from an API key rather than a signed-in session; service-key mint by a non-admin; an admin-key mint (`admin_key: true`) by a non-admin or from any API key rather than a signed-in session; an admin-key mint from a session that shows no recent browser sign-in, such as the SSH shell (`ticket_required`); or a mint of a personal key holding `network:write` from any API key rather than a signed-in session.
      */
     403: ApiError;
     /**
@@ -7569,7 +7580,7 @@ export type RotateApiKeyErrors = {
      */
     401: SensitiveOpUnauthorizedResponse;
     /**
-     * An admin key rotated from any API key, or a team key rotated from an API key by that team's admin (`admin_required`); a `vms:nested-virt` key rotated from any API key, or whose owner is not in `[auth] nested_virt_users`; a `network:write` key rotated from any API key; or the key lacks `keys:manage` (`scope_denied`).
+     * An admin key rotated from any API key, or a team key rotated from an API key by that team's admin (`admin_required`); an admin key rotated from a session that shows no recent browser sign-in (`ticket_required`); a `vms:nested-virt` key rotated from any API key, or whose owner is not in `[auth] nested_virt_users`; a `network:write` key rotated from any API key; or the key lacks `keys:manage` (`scope_denied`).
      */
     403: ApiError;
     /**
