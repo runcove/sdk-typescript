@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
  * request is in flight; the lane that adds the SDK methods removes the entry.
  */
 const PENDING_OTHER_LANE = new Map([
+  ["getMyStatus", "whether what a person needs of Cove works, made for the Status page; a method, types and tests are a pull request of their own"],
   ["putTeamAdmin", "the shell and CLI `team admin add|rm` shipped without it; a method, types and tests are a pull request of their own"],
   ["deleteTeamAdmin", "the shell and CLI `team admin add|rm` shipped without it; a method, types and tests are a pull request of their own"],
   ["putTeamMember", "setting a team member's role is served before Teams is switched on (`[web] teams_enabled`, off by default); the method, in both SDKs, comes with the Teams piece"],

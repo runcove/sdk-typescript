@@ -281,4 +281,7 @@ export type {
   WebhookSubscription,
   WebhookUpdateInput,
   WhoamiResponse,
+  YourCove,
+  YourCoveLight,
+  YourCoveState,
 } from "./types.gen.js";
