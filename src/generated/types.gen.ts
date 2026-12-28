@@ -4189,6 +4189,14 @@ export type SudoRequiredBody = {
  */
 export type SystemStatus = {
     ch_processes: number;
+    /**
+     * Each feature an administrator turns on or off, by the name of its line
+     * under `[features]` in cove.toml, and whether it is on. Absent when the
+     * server has none, and from older servers.
+     */
+    features?: {
+        [key: string]: boolean;
+    };
     local?: null | LocalStatus;
     memory_total_mb: number;
     memory_used_mb: number;
