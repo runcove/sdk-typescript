@@ -81,6 +81,7 @@ export type {
   ExecWithSecretsRequest,
   ExpiresIn,
   FileUploaded,
+  FleetVmRangeEntry,
   GrantShareOutcome,
   GrantShareRequest,
   HealthResponse,

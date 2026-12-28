@@ -222,6 +222,13 @@ export type AdminHostStateResponse = {
      */
     embedded_agent_version?: string | null;
     /**
+     * What is wrong with the VM ranges of the hosts and their
+     * `[network] fleet_vm_block`. Empty when all is well, and where the setting
+     * is absent. Not `required` in the schema: a daemon that predates it omits
+     * it.
+     */
+    fleet_vm_ranges?: Array<FleetVmRangeEntry>;
+    /**
      * Presentations to `POST /api/api-keys/revoke` this process answered
      * that revoked nothing (not a key, no matching key, already revoked).
      * They write no audit row, so this counter is where they show. Not
@@ -1701,6 +1708,26 @@ export type FileUploaded = {
      * Bytes written: always the request's `Content-Length`.
      */
     size: number;
+};
+
+/**
+ * What is wrong with one host's VM range, or with what it says of the others',
+ * in the administrator's host state.
+ */
+export type FleetVmRangeEntry = {
+    /**
+     * What is wrong, and the line to add or what else to do.
+     */
+    detail: string;
+    /**
+     * The host it is about; `local` is the one that answers.
+     */
+    host: string;
+    /**
+     * `error` where the host has VMs that are not kept apart from the VMs of
+     * another host, else `warning`.
+     */
+    level: string;
 };
 
 /**
