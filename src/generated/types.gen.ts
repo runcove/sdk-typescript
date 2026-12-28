@@ -14622,6 +14622,10 @@ export type UnsetVmTeamErrors = {
      */
     404: ApiError;
     /**
+     * The VM would take its owner past one of their own limits: the body is the refusal a create answers, with the numbers.
+     */
+    409: DenyReason;
+    /**
      * The VM is owned by a service key or by a team and stays on its team.
      */
     422: ApiError;
@@ -14678,9 +14682,9 @@ export type SetVmTeamErrors = {
      */
     404: ApiError;
     /**
-     * The VM is still being created; retry once it finishes.
+     * The VM is still being created: retry once it finishes. Or it would take the team past one of its limits: the body is then the refusal a create answers, with the numbers.
      */
-    409: ApiError;
+    409: VmConflictResponse;
     /**
      * The VM is owned by a service key; its team attribution cannot change.
      */
