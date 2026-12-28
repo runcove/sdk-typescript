@@ -96,7 +96,7 @@ export interface ExecCollectResult {
  * Every permission an API key may hold. The contract types `scopes` as plain
  * strings; this union is the SDK's narrower name for them.
  *
- * Mirrors the server's catalogue (`cove-service/src/ops/keys/scopes.rs` ::
+ * Mirrors the server's catalogue (`cove-service/src/api/ops/keys/scopes.rs` ::
  * `ALL_SCOPES`) exactly, and a Rust test
  * (`unit_keys_scopes_typescript_union_matches_the_catalogue`) reads this file
  * and fails if the two drift — a union that names a permission the server
