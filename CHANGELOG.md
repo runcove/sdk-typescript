@@ -11,6 +11,36 @@ tags, and Cove server releases no longer carry the SDK.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-27
+
+### Added
+
+- **A quota's history.** `client.meta.quotaHistory({ scope, id, days })` calls `GET /api/quotas/history` and returns one quota's highest memory and disk use on each of the last 30 or 90 days, each with its limit when that peak was first reached, and the changes to its limits. It needs a server that speaks API version 15 or later.
+- **Activity records in words.** A record of `GET /api/audit` has an optional `words` (who, what, how, with which key), and `who` takes `self`. `COVE_API_VERSION` is 16.
+- **The administrator's list of VMs says when a maximum lifetime ends.** `AdminVmSummary` has `max_life_expires_in_secs`.
+- **Changing a webhook's secret says when the old one ends.** `RotateWebhookSecretResponse` has `old_secret_until`, the same as `rotated_at` where the server has no grace period and absent from an older server.
+- **An admin sees which VMs on worker hosts have an address the main server can't confirm.** The host state gains an optional `vm_addresses`. It is absent from an older server.
+- **`HealthResponse` has an optional `unknown_port_drop` field**: whether the server drops frames from unknown ports on its bridge (`state`), and which `ports`. It is absent from an older server.
+- **`admin.drainHost` takes `max_budget_secs`**, the most the drain's deadline may grow to for the VMs it finds.
+- **An admin sees whether a worker could check the address its peers sign in from.** `PeerGuardEntry` gains an optional `sign_in_address`: `checked` or `not_checked`. Take an answer without it as `not_checked`.
+- **An admin sees whether the table that keeps VMs off the link between hosts holds.** The host state gains an optional `peer_guard`: the host, its state, since when, and the reason when it is not known to be in force. It is absent from an older server.
+- **`stopped_because` says when Cove cut a stopped VM's power**, on the VM's detail and its rows in the
+  lists. The answer of `vms.stop` has `stop_timeout_secs`, the time the VM gets to shut down.
+
+### Changed
+
+- **The documentation of a create's `host` names who may set it: administrators, and accounts the server's administrator has listed in `[auth] choose_host_users`.** The user purge's documentation says that a name on that list is refused. No type or call changes.
+- **`vms.setPortPublic()` returns the server's answer,** so you see its `warnings`, such as a port made private that may still be open at the gateway; `undefined` means an older server that cannot say.
+
+### Fixed
+
+- **`vms.streamConsole()` throws when the console stream was cut off.** It used to stop as if the stream had ended normally. You now get every line sent before the cut, then a `CoveConnectionError` with the server's reason; a clean end still ends without an error.
+- **Aborting a running `vms.exec`, an event stream or a file download works every time.** In Node, once a garbage collection had run, aborting the `signal` did nothing: the pending read never settled, the connection stayed open and the command ran on in the VM. The read now rejects with the abort error and the connection closes.
+
+### Docs
+
+- **The examples `code-execution.ts` and `file-processing.ts` no longer suggest running code you don't trust.** The first is now called "Code per request": a fresh VM for each piece of your own code. Only run code you trust in these VMs.
+
 ## [0.7.0] - 2026-12-24
 
 ### Added
