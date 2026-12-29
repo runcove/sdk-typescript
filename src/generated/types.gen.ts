@@ -214,6 +214,13 @@ export type AdminHostStateResponse = {
      */
     broadcast_lag: Array<BroadcastLagEntry>;
     /**
+     * What an administrator should know about this host's table of connections,
+     * in whole sentences: the last sweep of the VMs' closed ones failed, or the
+     * table is too small for the VMs that are up. Empty while all is well. Not
+     * `required` in the schema: a daemon that predates it omits it.
+     */
+    connection_table_notices?: Array<string>;
+    /**
      * Version of the guest agent this build embeds, or `None` when it
      * embeds none. It stays set when the daemon could not extract the agent
      * at startup (`agent_hot_patch` then says so). The admin Guest Agents
@@ -1768,6 +1775,13 @@ export type GrantShareRequest = {
 export type HealthResponse = {
     api_version?: number;
     build_info?: null | BuildInfo;
+    /**
+     * Set, saying so, while this daemon's limit of open connections per VM
+     * (`[network] max_connections_per_vm`) is not in force; the daemon's log
+     * says why. Its VMs run all the same, and `status` stays `ok`. Absent
+     * otherwise, and from servers that predate the field.
+     */
+    connection_limit_off?: string | null;
     /**
      * `true` while this daemon's config asks for egress enforcement
      * (`[network.egress] enforce`), which is in progress and for a test host
@@ -5300,10 +5314,12 @@ export type VmDetail = {
      */
     network_policy_needs_restart?: boolean;
     /**
-     * What the VM's stored network policy holds that is never in force, one
-     * plain sentence each, for a user to read. On a Mac, under an allowlist,
-     * a rule naming port 53 or 853 opens nothing: those ports are refused to
-     * every address. Present only when there is something to say.
+     * What the VM's user should know about its network, one plain sentence
+     * each. On a Mac, what the stored network policy holds that is never in
+     * force: under an allowlist, a rule naming port 53 or 853 opens nothing,
+     * because those ports are refused to every address. On Linux, that the VM
+     * has as many connections open as a VM may have, or opens new ones faster
+     * than it may. Present only when there is something to say.
      */
     network_policy_warnings?: Array<string>;
     /**
