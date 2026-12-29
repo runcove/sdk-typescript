@@ -464,7 +464,8 @@ export type AdminVmSummary = {
     image: string;
     last_activity_at?: string | null;
     /**
-     * Seconds until the `max_lifetime_secs` cap expires; `None` if disabled.
+     * Seconds until the `max_lifetime_secs` cap expires; `None` if disabled,
+     * while the VM is hibernated or failed, and when its server doesn't answer.
      * The same as in the VM's own detail.
      */
     max_life_expires_in_secs?: number | null;
@@ -1939,6 +1940,13 @@ export type ImageUpdate = {
      * is unchanged by a failure.
      */
     error?: string | null;
+    /**
+     * No box is installed yet: `state` (`updating` or `failed`) and the
+     * fields with it are the first download's, which the daemon starts by
+     * itself. Sent only when true; an older daemon sends no `image_update`
+     * at all until a box is installed.
+     */
+    first_download?: boolean;
     /**
      * The image the box provides (`ubuntu-2404-arm64`).
      */
@@ -4056,8 +4064,23 @@ export type ShareEntry = {
 export type SharedVmSummary = {
     degraded?: boolean;
     degraded_reason?: string | null;
+    /**
+     * Seconds until Cove deletes the VM because it is stopped, as the same
+     * field of `GET /api/vms/{name}/expiry` says; `null` when it is not
+     * stopped or is not deleted after a stop, when its server doesn't answer,
+     * and from older daemons. May go briefly negative before the deletion.
+     */
+    deletes_in_secs?: number | null;
     image: string;
     ip_address?: string | null;
+    /**
+     * Seconds until the VM's maximum lifetime ends and Cove deletes it;
+     * `null` when it has none, when its server doesn't answer, and from older
+     * daemons. Also `null` while the VM is hibernated or failed: Cove doesn't
+     * delete it then. If its lifetime has ended, it is deleted soon after it
+     * wakes or is recovered.
+     */
+    max_life_expires_in_secs?: number | null;
     name: string;
     /**
      * Owner username — always populated for this endpoint (every row here
@@ -4857,7 +4880,9 @@ export type TtlPolicyView = {
      */
     deletes_in_secs?: number | null;
     /**
-     * Seconds until the `max_lifetime_secs` cap expires; `None` if disabled.
+     * Seconds until the `max_lifetime_secs` cap expires; `None` if disabled, and
+     * while the VM is hibernated or failed: Cove doesn't delete it then. If the
+     * cap has passed, it is deleted soon after it wakes or is recovered.
      */
     max_life_expires_in_secs?: number | null;
     policy: TtlPolicy;
@@ -5231,6 +5256,11 @@ export type VmDetail = {
     image: string;
     ip_address?: string | null;
     mac_address: string;
+    /**
+     * Seconds until the `max_lifetime_secs` cap expires; `None` if disabled, and
+     * while the VM is hibernated or failed: Cove doesn't delete it then. If the
+     * cap has passed, it is deleted soon after it wakes or is recovered.
+     */
     max_life_expires_in_secs?: number | null;
     /**
      * The entries of `permissions` the caller holds only because they are a
@@ -5531,12 +5561,27 @@ export type VmSummary = {
     degraded?: boolean;
     degraded_reason?: string | null;
     /**
+     * Seconds until Cove deletes the VM because it is stopped, as the same
+     * field of `GET /api/vms/{name}/expiry` says; `null` when it is not
+     * stopped or is not deleted after a stop, when its server doesn't answer,
+     * and from older daemons. May go briefly negative before the deletion.
+     */
+    deletes_in_secs?: number | null;
+    /**
      * RFC 3339 time the VM expires. Reserved as `origin` is; always absent
      * for now.
      */
     expires_at?: string | null;
     image: string;
     ip_address?: string | null;
+    /**
+     * Seconds until the VM's maximum lifetime ends and Cove deletes it;
+     * `null` when it has none, when its server doesn't answer, and from older
+     * daemons. Also `null` while the VM is hibernated or failed: Cove doesn't
+     * delete it then. If its lifetime has ended, it is deleted soon after it
+     * wakes or is recovered.
+     */
+    max_life_expires_in_secs?: number | null;
     name: string;
     /**
      * The VM's stored network policy needs a restart to take effect, as
@@ -8413,7 +8458,7 @@ export type UpdateImageErrors = {
      */
     404: ApiError;
     /**
-     * No box is installed yet (the first cove new downloads it), or the box source in cove.toml's [image] is misconfigured (`invalid_state_transition`).
+     * The daemon is still starting, or the box source in cove.toml's [image] is misconfigured (`invalid_state_transition`).
      */
     409: ApiError;
     /**
