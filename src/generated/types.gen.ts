@@ -3782,6 +3782,11 @@ export type ScopedImportResult = {
  */
 export type SecretEntryDto = {
     /**
+     * When a `ttl` secret ends: `ttl_seconds` after it was last set or
+     * rotated. Omitted otherwise.
+     */
+    expires_at?: string | null;
+    /**
      * How the VM receives it: `file`, `fifo` or `env` (an environment
      * variable of `target_unit`). Every current server sends it.
      */
