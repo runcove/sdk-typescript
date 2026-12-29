@@ -336,7 +336,8 @@ export type LifecycleStreamEvent =
 // ---------------------------------------------------------------------------
 
 type AuditQuery = NonNullable<ListAuditData["query"]>;
-type AuditListFilter = "vm" | "user" | "kind" | "kind_group" | "key" | "key_id" | "source_ip";
+type AuditWanted = "vm" | "user" | "kind" | "kind_group" | "key" | "key_id" | "source_ip";
+type AuditListFilter = AuditWanted | `not_${AuditWanted}`;
 
 /**
  * Query of `client.audit.list` / `iter`. Each list filter takes one value or

@@ -20,6 +20,8 @@ export class AuditResource {
    * entries plus their own. A `user` filter naming someone else yields an
    * empty page (no existence leak). `who` (`me`, `others_on_mine`, `anyone` or
    * `self`) picks whose records are read; `team` keeps only rows of that team's VMs.
+   * Each filter has a `not_` twin (`not_vm`, `not_user`, ...) that leaves rows out
+   * (API version 17; an older server ignores it).
    */
   list(params: AuditListParams = {}, overrides: RequestOverrides = {}): Promise<AuditPage> {
     return this.http.request<AuditPage>("GET", apiPath`/api/audit`, {
@@ -32,6 +34,13 @@ export class AuditResource {
         key: params.key,
         key_id: params.key_id,
         source_ip: params.source_ip,
+        not_vm: params.not_vm,
+        not_user: params.not_user,
+        not_kind: params.not_kind,
+        not_kind_group: params.not_kind_group,
+        not_key: params.not_key,
+        not_key_id: params.not_key_id,
+        not_source_ip: params.not_source_ip,
         who: params.who,
         team: params.team,
         since: params.since,
@@ -68,6 +77,13 @@ export class AuditResource {
         key: params.key,
         key_id: params.key_id,
         source_ip: params.source_ip,
+        not_vm: params.not_vm,
+        not_user: params.not_user,
+        not_kind: params.not_kind,
+        not_kind_group: params.not_kind_group,
+        not_key: params.not_key,
+        not_key_id: params.not_key_id,
+        not_source_ip: params.not_source_ip,
         who: params.who,
         since: params.since,
         until: params.until,

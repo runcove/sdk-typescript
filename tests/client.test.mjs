@@ -514,6 +514,8 @@ test("audit filters go as the parameter repeated, kind_group and key included", 
     key: ["laptop", "ci"],
     key_id: ["k1", "k2"],
     source_ip: ["1.2.3.4", "5.6.7.8"],
+    not_vm: ["old", "web"],
+    not_user: "bob",
   };
   const seen = [];
   for await (const entry of makeClient(impl).audit.iter(filters)) seen.push(entry.id);
@@ -527,6 +529,8 @@ test("audit filters go as the parameter repeated, kind_group and key included", 
     assert.deepEqual(q.getAll("key"), ["laptop", "ci"]);
     assert.deepEqual(q.getAll("key_id"), ["k1", "k2"]);
     assert.deepEqual(q.getAll("source_ip"), ["1.2.3.4", "5.6.7.8"]);
+    assert.deepEqual(q.getAll("not_vm"), ["old", "web"]);
+    assert.deepEqual(q.getAll("not_user"), ["bob"]);
   }
   assert.equal(new URL(calls[1].url).searchParams.get("cursor"), "c2");
 });

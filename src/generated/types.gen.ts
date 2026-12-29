@@ -7799,6 +7799,34 @@ export type ListAuditData = {
          */
         source_ip?: Array<string>;
         /**
+         * Leave out the rows of these VMs: a name or id (UUID), repeatable. A row about no VM stays. A name that is no live VM you can see leaves the list as it is, whether or not such a VM exists; an id is taken as given. The same VM in `vm` too is 400.
+         */
+        not_vm?: Array<string>;
+        /**
+         * Leave out the rows of these people, repeatable. A row that names nobody to you stays, so one whose actor was purged does, whoever that was. The same name in `user` too is 400.
+         */
+        not_user?: Array<string>;
+        /**
+         * Leave out these exact event kinds, repeatable; with `kind_group` it takes single kinds out of a group. A kind no row has changes nothing. The same kind in `kind` too is 400.
+         */
+        not_kind?: Array<string>;
+        /**
+         * Leave out every kind of these groups, repeatable. An unknown group is 400, and so is one in `kind_group` too.
+         */
+        not_kind_group?: Array<string>;
+        /**
+         * Leave out what was done with these API keys: a name among the keys you can see, or an id, repeatable. A row without a key, or whose key you are not shown, stays. A name that is no key of yours leaves the list as it is; two keys with one name is 400 asking for the id. The same value in `key` or `key_id` too is 400.
+         */
+        not_key?: Array<string>;
+        /**
+         * As `not_key`, by id only.
+         */
+        not_key_id?: Array<string>;
+        /**
+         * Leave out what came from these addresses, repeatable. A row without an address, or whose address you are not shown, stays. The same address in `source_ip` too is 400.
+         */
+        not_source_ip?: Array<string>;
+        /**
          * `me` (or absent): the read described above. `others_on_mine`: only rows other people wrote about VMs you created, of the lifecycle, session, rename and detail kinds a person a VM is shared with reads, without `source_ip`, `actor_key_id`, `request_id` or reason, at most 100 a page. A VM you created that is now a team's still counts; one that is deleted counts if you owned it then. `user`, `kind` and `since`/`until` narrow it; `key_id` and `source_ip` match nothing in it. `anyone`: `me` and `others_on_mine` in one read, newest first, a row that both would show once, at most 100 a page; each row is redacted as the read that shows it redacts it (your own rows whole, other people's without origin), and `key_id` and `source_ip` match only your own rows, and other people's on a VM you own and name, as `me` does, and a `user` filter naming only other people reads what `others_on_mine` reads. For a Cove admin `anyone` is `me`: the whole log, unredacted, with `me`'s page size. `self`: only the rows you wrote yourself, for a Cove admin too, and on a VM you name; a `user` filter naming only other people leaves nothing. It is for a person, also with their own key: a team's or a service's key gets 400.
          */
         who?: string;
@@ -7828,7 +7856,7 @@ export type ListAuditData = {
 
 export type ListAuditErrors = {
     /**
-     * Malformed cursor or date, `vm` that is neither a VM name nor a UUID, an unknown `kind` or kind group, or a `key` that is ambiguous or names nothing you can see (`code` is `validation_failed`, `field` names the parameter).
+     * Malformed cursor or date, `vm` that is neither a VM name nor a UUID, an unknown `kind` or kind group, a `key` that is ambiguous or names nothing you can see, or a value both wanted and left out (`code` is `validation_failed`, `field` names the parameter).
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -7912,6 +7940,34 @@ export type ListAuditFacetsData = {
          * Source IP filter, repeatable.
          */
         source_ip?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_vm?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_user?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_kind?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_kind_group?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_key?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_key_id?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_source_ip?: Array<string>;
         /**
          * Whose records, as for `GET /api/audit`: `me` (or absent), `others_on_mine`, `anyone` or `self`. The counts are of the rows that read shows.
          */
@@ -9959,6 +10015,34 @@ export type ListTeamActivityData = {
          * Source IP filter, repeatable (narrows your own rows only, unless you are a Cove admin).
          */
         source_ip?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_vm?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_user?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_kind?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_kind_group?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_key?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_key_id?: Array<string>;
+        /**
+         * As for `GET /api/audit`: leave these out, repeatable.
+         */
+        not_source_ip?: Array<string>;
         /**
          * Lower bound on `at` (inclusive): an RFC 3339 time, or a plain `YYYY-MM-DD` date meaning that UTC day from 00:00:00Z.
          */
