@@ -15,9 +15,10 @@ export class AuditResource {
   /**
    * Query the audit log (cursor-paginated). Scope: `audit:read`.
    * Without `vm`, non-admin callers see their own entries. With `vm`, the
-   * VM's owner sees every entry for it, and a person it is shared with or a
-   * team member sees every person's lifecycle, session, rename and detail
-   * entries plus their own. A `user` filter naming someone else yields an
+   * VM's owner sees every entry for it since they became its owner; a person
+   * it is shared with or a team member, and the owner for the time before, sees
+   * every person's lifecycle, session, rename and detail entries plus their
+   * own. A `user` filter naming someone else yields an
    * empty page (no existence leak). `who` (`me`, `others_on_mine`, `anyone` or
    * `self`) picks whose records are read; `team` keeps only rows of that team's VMs.
    * Each filter has a `not_` twin (`not_vm`, `not_user`, ...) that leaves rows out
