@@ -5852,11 +5852,18 @@ export type WebhookCreateInput = {
     allowed_subnets?: string | null;
     description?: string | null;
     /**
+     * Whole groups of events, by the names `GET /api/webhooks/event-kinds`
+     * lists, such as `lifecycle` or `everything`. An event added to a group by
+     * a later version of Cove is sent as well.
+     */
+    event_groups?: Array<string>;
+    /**
      * Event kind strings to subscribe to. `"server"` scope is scanned for
      * exact-match strings (e.g. `"vm.stopped"`); the kinds never sent to a webhook
      * (`keys.*`, `warpgate.statement_pin` and `warpgate.session_statement`) are rejected.
+     * May be left out when `event_groups` names a group.
      */
-    events: Array<string>;
+    events?: Array<string>;
     /**
      * `"server"` or `"vm"`.
      */
@@ -5924,6 +5931,50 @@ export type WebhookDeliveryPage = {
 };
 
 /**
+ * A group of events a webhook can hold.
+ */
+export type WebhookEventGroup = {
+    /**
+     * How many events it holds on this server today.
+     */
+    count: number;
+    events: Array<WebhookEventKind>;
+    /**
+     * Its name, as `event_groups` takes it.
+     */
+    name: string;
+    /**
+     * Its name as a heading.
+     */
+    title: string;
+};
+
+/**
+ * One event of a group a webhook can hold.
+ */
+export type WebhookEventKind = {
+    /**
+     * Its name, as `events` takes it and a receiver gets it.
+     */
+    name: string;
+    /**
+     * In words that go on from "Tell it when", such as `a VM is created`.
+     */
+    says: string;
+};
+
+/**
+ * What a webhook can be told of (`GET /api/webhooks/event-kinds`).
+ */
+export type WebhookEventKinds = {
+    /**
+     * `everything`, which holds all the others, then the others: each event
+     * is in exactly one of those.
+     */
+    groups: Array<WebhookEventGroup>;
+};
+
+/**
  * Wire shape of [`Subscription`]`.scope`, as hand-built by
  * `handlers::webhooks::sub_to_json` (`SubscriptionScope`'s own derive can't
  * produce this — see that type's doc comment).
@@ -5957,9 +6008,15 @@ export type WebhookSubscription = {
     disabled_at?: string | null;
     disabled_reason?: string | null;
     /**
+     * The groups of events it holds, by name. An event added to one of them by
+     * a later version of Cove is sent as well.
+     */
+    event_groups?: Array<string>;
+    /**
      * Sorted event-kind strings the subscription matches (exact-match
      * dispatch, e.g. `"vm.stopped"`). The kinds never sent to a webhook (`keys.*` and
      * `warpgate.statement_pin` and `warpgate.session_statement`) are rejected at creation.
+     * Every event it gets now: those of its `event_groups` are written out.
      */
     events: Array<string>;
     /**
@@ -6008,6 +6065,15 @@ export type WebhookUpdateInput = {
      */
     allowed_subnets?: string | null;
     description?: string | null;
+    /**
+     * The groups it holds from now on. Without `events` beside it, the events
+     * chosen one by one stay.
+     */
+    event_groups?: Array<string> | null;
+    /**
+     * Without `event_groups` beside it: exactly these events, and the groups
+     * the webhook held end.
+     */
     events?: Array<string> | null;
     tag_filter?: null | TagFilter;
     url?: string | null;
@@ -15476,7 +15542,7 @@ export type CreateWebhookErrors = {
      */
     404: ApiError;
     /**
-     * Validation failure: bad URL, bad event kind, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin` or `warpgate.session_statement`).
+     * Validation failure: bad URL, bad event kind, unknown event group, neither an event nor a group, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin` or `warpgate.session_statement`).
      */
     422: ApiError;
     /**
@@ -15505,6 +15571,45 @@ export type CreateWebhookResponses = {
 };
 
 export type CreateWebhookResponse = CreateWebhookResponses[keyof CreateWebhookResponses];
+
+export type ListWebhookEventKindsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/webhooks/event-kinds';
+};
+
+export type ListWebhookEventKindsErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * The credential is valid but its scopes do not satisfy this operation. `required` names the scope the route needs — compare it against the key's granted scopes rather than re-requesting. This operation requires `admin`.
+     */
+    403: ScopeDeniedBody;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type ListWebhookEventKindsError = ListWebhookEventKindsErrors[keyof ListWebhookEventKindsErrors];
+
+export type ListWebhookEventKindsResponses = {
+    /**
+     * The groups and their events.
+     */
+    200: WebhookEventKinds;
+};
+
+export type ListWebhookEventKindsResponse = ListWebhookEventKindsResponses[keyof ListWebhookEventKindsResponses];
 
 export type DeleteWebhookData = {
     body?: never;
@@ -15646,7 +15751,7 @@ export type UpdateWebhookErrors = {
      */
     404: ApiError;
     /**
-     * Validation failure: bad URL, bad event kind, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin` or `warpgate.session_statement`).
+     * Validation failure: bad URL, bad event kind, unknown event group, neither an event nor a group, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin` or `warpgate.session_statement`).
      */
     422: ApiError;
     /**

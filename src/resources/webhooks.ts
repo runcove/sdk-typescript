@@ -8,6 +8,7 @@ import type {
   WebhookCreateInput,
   WebhookDelivery,
   WebhookDeliveryPage,
+  WebhookEventKinds,
   WebhookSubscription,
   WebhookUpdateInput,
 } from "../types.js";
@@ -33,6 +34,8 @@ export class WebhooksResource {
 
   /**
    * Create a webhook subscription. Scope: `admin`.
+   * `events` names events one by one and `event_groups` whole groups of them
+   * (see `eventKinds`); at least one of the two must name something.
    * The `secret` (`whsec_<64 hex>`) is returned exactly once here (and on
    * `rotateSecret`). 503 `feature_disabled` when disabled.
    */
@@ -46,6 +49,15 @@ export class WebhooksResource {
     });
   }
 
+  /** The groups a webhook can hold, each with its events in words. Scope: `admin`. */
+  eventKinds(overrides: RequestOverrides = {}): Promise<WebhookEventKinds> {
+    return this.http.request<WebhookEventKinds>(
+      "GET",
+      apiPath`/api/webhooks/event-kinds`,
+      overrides,
+    );
+  }
+
   /** Get a webhook subscription (secret null). Scope: `admin`. */
   get(id: string, overrides: RequestOverrides = {}): Promise<WebhookSubscription> {
     return this.http.request<WebhookSubscription>(
@@ -57,7 +69,8 @@ export class WebhooksResource {
 
   /**
    * Update a webhook subscription (partial). Scope: `admin`.
-   * Omitted fields are left unchanged. For `tag_filter`, `allowed_subnets`
+   * Omitted fields are left unchanged, except that `events` without
+   * `event_groups` ends the groups the webhook held. For `tag_filter`, `allowed_subnets`
    * and `description`, an explicit JSON `null` is indistinguishable from
    * omission — there is no wire-level way to clear these fields.
    */
