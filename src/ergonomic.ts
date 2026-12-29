@@ -227,7 +227,7 @@ export function hasScope(me: ProfileSummary, scope: ApiScope | (string & {})): b
 //
 // The contract types the three streams as `text/event-stream` strings, so no
 // schema names their frames. These unions follow the JSON the server writes
-// (`cove-server/src/handlers/events.rs`), discriminated on `kind` (the frame's
+// (`cove-handlers/src/handlers/events.rs`), discriminated on `kind` (the frame's
 // `event:` name). The `connected` frame each stream opens with is not yielded.
 
 /**
