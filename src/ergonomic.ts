@@ -26,6 +26,7 @@ import type {
   DrainHostData,
   ExecRequestDto as GeneratedExecRequestDto,
   GetHostTelemetryData,
+  GetCreateOptionsData,
   GetQuotaHistoryData,
   GetVmConsoleData,
   ListAllVmsData,
@@ -357,6 +358,9 @@ type AuditFacetsQuery = NonNullable<ListAuditFacetsData["query"]>;
 export type AuditFacetsParams = Omit<AuditFacetsQuery, "column" | AuditListFilter> & {
   [K in AuditListFilter]?: string | string[];
 };
+
+/** Query of `client.meta.createOptions`: the VM asked about, each part as `client.vms.create` takes it. */
+export type CreateOptionsParams = NonNullable<GetCreateOptionsData["query"]>;
 
 /** Query of `client.meta.quotaHistory`: whose quota, and the window (`30`, the default, or `90` days). */
 export type QuotaHistoryParams = GetQuotaHistoryData["query"];

@@ -1101,6 +1101,22 @@ export type CpuCapacity = {
 };
 
 /**
+ * One choice for a new VM, in the words a form shows.
+ */
+export type CreateChoice = {
+    /**
+     * What `cove new` takes for this choice; empty when it takes nothing.
+     */
+    flag: string;
+    id: string;
+    /**
+     * Empty when there is nothing to add.
+     */
+    note: string;
+    title: string;
+};
+
+/**
  * POST /vms/{name}/ports/{port}/invites request body. `port` is not
  * repeated here — it comes from the path. Not to be confused with
  * `cove_service::proxy_types::CreateInviteRequest`, an unused duplicate with
@@ -1161,6 +1177,57 @@ export type CreateKeyRequest = {
      * key.
      */
     team?: string | null;
+};
+
+/**
+ * What the caller may choose for a new VM, and what each quota they may
+ * charge says to a VM of the size asked about.
+ *
+ * It reserves nothing and holds nothing: somebody else can take the last
+ * place before the create, and the create's own answer counts.
+ */
+export type CreateOptions = {
+    /**
+     * When the VM pauses. The first one, with an empty `id`, is the server's
+     * default for a new VM; the others are an idle time in seconds, or
+     * `always_on`.
+     */
+    auto_pause: Array<CreateChoice>;
+    /**
+     * When the VM is deleted. The first one is the default.
+     */
+    expiry: Array<CreateChoice>;
+    /**
+     * Whether the caller may ask for nested virtualisation.
+     */
+    nested_virt: boolean;
+    /**
+     * What to tell the person when no quota has room; missing when one has.
+     */
+    no_room?: string | null;
+    /**
+     * The caller's own quota first, then each team they may create a VM for,
+     * by name. It is the quota that is judged, over every server, never the
+     * free room on one: a VM that fits its quota can still find no server
+     * with room for it.
+     */
+    quotas: Array<QuotaChoice>;
+    /**
+     * Whether an image from a registry can be named; a Mac runs only the
+     * images it lists.
+     */
+    registry_images: boolean;
+    /**
+     * What there is to say about the start of a VM whatever its image is: on
+     * a Mac, how long it takes. Missing elsewhere.
+     */
+    start_note?: string | null;
+    /**
+     * What a form says beside its waiting Create button when the choice is
+     * none of `quotas`: a link named a team the caller cannot charge. The
+     * server proposes no quota: a team pays only when the person picked it.
+     */
+    waits: string;
 };
 
 export type CreateTeamRequest = {
@@ -3180,6 +3247,44 @@ export type PutTeamMemberRequest = {
      * The role the member takes: `admin`, `member` or `viewer`.
      */
     role: string;
+};
+
+/**
+ * One quota a new VM can be charged to.
+ */
+export type QuotaChoice = {
+    /**
+     * What the person can do about a full quota.
+     */
+    advice?: string | null;
+    /**
+     * What `cove new` takes for this quota: "--team eng"; empty for the
+     * caller's own.
+     */
+    flag: string;
+    /**
+     * A figure has run out, so that no VM of any size is let through.
+     */
+    full: boolean;
+    /**
+     * What is left of each figure: "vCPUs 6 · RAM 12 GB · disk 50 GB · VMs 2 left".
+     */
+    left: string;
+    /**
+     * Why a VM of the size asked about would be refused; missing when it
+     * would be let through.
+     */
+    refused?: string | null;
+    /**
+     * The team's name; empty for the caller's own quota.
+     */
+    team: string;
+    title: string;
+    /**
+     * What a form says beside its waiting Create button while this quota is
+     * the choice; missing when a VM of the size asked about is let through.
+     */
+    waits?: string | null;
 };
 
 /**
@@ -8786,6 +8891,68 @@ export type RevokeMyConnectedAppResponses = {
 };
 
 export type RevokeMyConnectedAppResponse = RevokeMyConnectedAppResponses[keyof RevokeMyConnectedAppResponses];
+
+export type GetCreateOptionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The image, as `POST /api/vms` takes it.
+         */
+        image?: string;
+        /**
+         * vCPUs.
+         */
+        cpus?: number;
+        /**
+         * Memory in MiB.
+         */
+        memory_mb?: number;
+    };
+    url: '/api/me/create-options';
+};
+
+export type GetCreateOptionsErrors = {
+    /**
+     * `validation_failed`: a number that is none, or another query key.
+     *
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential.
+     */
+    401: ApiError;
+    /**
+     * `resource_not_found`: an agent's sign-in or a CI sign-in.
+     */
+    404: ApiError;
+    /**
+     * `validation_failed`: a team key or a service key.
+     */
+    422: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type GetCreateOptionsError = GetCreateOptionsErrors[keyof GetCreateOptionsErrors];
+
+export type GetCreateOptionsResponses = {
+    /**
+     * What the caller may choose.
+     */
+    200: CreateOptions;
+};
+
+export type GetCreateOptionsResponse = GetCreateOptionsResponses[keyof GetCreateOptionsResponses];
 
 export type ListSshKeysData = {
     body?: never;

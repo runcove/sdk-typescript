@@ -176,6 +176,28 @@ test("meta.signIns reads /api/me/signins and returns the sign-ins", async () => 
   assert.deepEqual(out, rows);
 });
 
+test("meta.createOptions asks /api/me/create-options for the size given, and for none", async () => {
+  const options = {
+    quotas: [{ team: "", title: "Your own quota", left: "VMs 2 left", full: false, flag: "" }],
+    waits: "Choose a quota first.",
+    expiry: [],
+    auto_pause: [],
+    registry_images: true,
+    nested_virt: false,
+  };
+  const { calls, impl } = fakeFetch(json(options));
+  const meta = makeClient(impl).meta;
+  assert.deepEqual(await meta.createOptions({ image: "debian", memory_mb: 2048 }), options);
+  assert.equal(calls[0].init.method, "GET");
+  assert.equal(pathOf(calls[0]), "/api/me/create-options");
+  assert.deepEqual(
+    [...new URL(calls[0].url).searchParams],
+    [["image", "debian"], ["memory_mb", "2048"]],
+  );
+  await meta.createOptions();
+  assert.equal(new URL(calls[1].url).search, "");
+});
+
 test("meta.quotaHistory reads /api/quotas/history with the quota and window asked for", async () => {
   const id = "7f3c2a10-0000-4000-8000-000000000001";
   const history = {

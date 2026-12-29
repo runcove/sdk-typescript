@@ -3,6 +3,8 @@ import type {
   BuildInfo,
   CliStatusResponse,
   ConnectedAppSummary,
+  CreateOptions,
+  CreateOptionsParams,
   HealthResponse,
   ProfileSummary,
   QuotaHistory,
@@ -60,6 +62,27 @@ export class MetaResource {
    */
   me(overrides: RequestOverrides = {}): Promise<ProfileSummary> {
     return this.http.request<ProfileSummary>("GET", apiPath`/api/me`, overrides);
+  }
+
+  /**
+   * What the caller, a person, may choose for a new VM of this size: the
+   * quotas they can charge, their own first, each with what is left and, where
+   * the create would be refused, why; the expiries; the auto-pauses. It only
+   * reads, and the create decides again. What is left out counts as at the
+   * create. No scope beyond a valid bearer token; a team's admins are named
+   * only to a key with `teams:read`. A team key and a service key have nothing
+   * to choose and get `validation_failed`; an agent's sign-in and a CI sign-in
+   * get `resource_not_found`.
+   * Served from API version 18; an older server answers 404.
+   */
+  createOptions(
+    params: CreateOptionsParams = {},
+    overrides: RequestOverrides = {},
+  ): Promise<CreateOptions> {
+    return this.http.request<CreateOptions>("GET", apiPath`/api/me/create-options`, {
+      ...overrides,
+      query: { image: params.image, cpus: params.cpus, memory_mb: params.memory_mb },
+    });
   }
 
   /**
