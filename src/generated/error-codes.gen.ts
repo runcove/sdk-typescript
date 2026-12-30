@@ -59,6 +59,7 @@ export const ERROR_CODES = [
   "webhook_subscription_disabled",
   "storage_error",
   "crypto_error",
+  "expiry_changed",
   "guest_agent_too_old",
   "file_not_found",
   "file_not_regular",
