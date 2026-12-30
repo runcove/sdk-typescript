@@ -4991,7 +4991,8 @@ export type TtlPolicy = {
      */
     max_lifetime_secs?: number | null;
     /**
-     * Delete-after-stop trigger (default: `Never`).
+     * Delete-after-stop trigger (default: `Never`). A stop that Cove makes by
+     * itself does not start it: the rule is meant for a stop a person makes.
      */
     on_stop?: DeleteAfterStop;
 };
