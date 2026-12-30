@@ -174,6 +174,7 @@ const DENY_REASON_CODES: Record<DenyReason["code"], true> = {
   team_ram_quota_exceeded: true,
   team_vm_count_quota_exceeded: true,
   team_disk_quota_exceeded: true,
+  host_cannot_back_grow: true,
 };
 
 /** 409 — operation conflicts with current state. */

@@ -1464,6 +1464,10 @@ export type DenyReason = {
     threshold_pct: number;
 } | {
     code: 'pending_resize_exhausted';
+    /**
+     * Remaining overcommitted memory headroom in MB (named for wire
+     * compatibility; not /proc MemAvailable).
+     */
     mem_available_mb: number;
     pending_mb: number;
     requested_mb: number;
@@ -1521,6 +1525,11 @@ export type DenyReason = {
      */
     team?: string | null;
     used_gb: number;
+} | {
+    code: 'host_cannot_back_grow';
+    mem_available_mb: number;
+    requested_mb: number;
+    swap_free_mb: number;
 };
 
 /**
