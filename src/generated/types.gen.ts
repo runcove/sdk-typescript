@@ -5432,7 +5432,8 @@ export type VmDetail = {
      * force: under an allowlist, a rule naming port 53 or 853 opens nothing,
      * because those ports are refused to every address. On Linux, that the VM
      * has as many connections open as a VM may have, or opens new ones faster
-     * than it may. Present only when there is something to say.
+     * than it may. On either, what cove does with port 80 where the VM's desktop
+     * uses it. Present only when there is something to say.
      */
     network_policy_warnings?: Array<string>;
     /**
