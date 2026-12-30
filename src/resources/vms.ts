@@ -326,7 +326,8 @@ export class VmsResource {
    * wakes from a checkpoint with memory; a `stopped` VM wakes from a
    * disk-only one, whose disk replaces the VM's. Omit `checkpoint_id` to
    * wake from the latest available checkpoint, except on a `stopped` VM
-   * whose latest is disk-only: that is refused with 409
+   * whose latest is disk-only or a `hibernated` VM whose disk was written
+   * after it was hibernated: that is refused with 409
    * `disk_rollback_not_named` and changes nothing (call `start` to boot the
    * current disk, or pass the checkpoint's id to roll back). 409
    * `invalid_state_transition` on any other state the checkpoint cannot wake.

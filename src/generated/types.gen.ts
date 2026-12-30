@@ -5861,7 +5861,8 @@ export type WakeRequest = {
     /**
      * Specific checkpoint id to wake from. `None` → latest
      * available for the VM, except on a `Stopped` VM whose latest is
-     * disk-only: that is refused (`disk_rollback_not_named`), so a disk
+     * disk-only, or a `Hibernated` VM whose disk was written after it was
+     * hibernated: that is refused (`disk_rollback_not_named`), so a disk
      * rollback always names its checkpoint. Stringified UUID v7; the
      * server parses it.
      */
@@ -15397,7 +15398,7 @@ export type WakeVmErrors = {
      */
     404: ApiError;
     /**
-     * Invalid state transition, or no available checkpoint (`invalid_state_transition`); or no `checkpoint_id` on a `Stopped` VM whose latest checkpoint is disk-only (`disk_rollback_not_named`, whose `message` names both ways forward); or the checkpoint's saved config holds something it cannot be restored from, such as a section cove never configures, a disk that is no seed or other than one net (`invalid_state_transition`; the message says why and what to do instead); or the host has no room for the memory a `Hibernated` VM's wake brings back. Waking is admitted as creating is: every VM slot in use, not enough memory headroom, or swap over the host's threshold refuses the wake and the VM stays `Hibernated`. Unlike `createVm`, whose `[capacity] max_vms` refusal is a 503 `capacity_exhausted`, a wake refused by either slot limit answers this 409 `vm_limit_exceeded`. These answer with different bodies, so the schema is a union of them: a state conflict returns the `ApiError` envelope; a denial returns a `DenyReason` carrying the numbers behind the refusal.
+     * Invalid state transition, or no available checkpoint, or its saved memory is gone (`invalid_state_transition`; start a `Hibernated` VM to boot its current disk); or no `checkpoint_id` on a `Stopped` VM whose latest checkpoint is disk-only, or on a `Hibernated` VM whose disk was written after it was hibernated (`disk_rollback_not_named`, whose `message` names both ways forward); or the checkpoint's saved config holds something it cannot be restored from, such as a section cove never configures, a disk that is no seed or other than one net (`invalid_state_transition`; the message says why and what to do instead); or the host has no room for the memory a `Hibernated` VM's wake brings back. Waking is admitted as creating is: every VM slot in use, not enough memory headroom, or swap over the host's threshold refuses the wake and the VM stays `Hibernated`. Unlike `createVm`, whose `[capacity] max_vms` refusal is a 503 `capacity_exhausted`, a wake refused by either slot limit answers this 409 `vm_limit_exceeded`. These answer with different bodies, so the schema is a union of them: a state conflict returns the `ApiError` envelope; a denial returns a `DenyReason` carrying the numbers behind the refusal.
      */
     409: VmConflictResponse;
     /**
