@@ -592,6 +592,28 @@ export type AttentionStatus = {
 };
 
 /**
+ * The SSH connections an entry stands for. An entry is never changed once
+ * written, so what comes later, an end and further connections, is here.
+ */
+export type AuditConnections = {
+    /**
+     * How many there are, at least one. The entry's `at` is about the first.
+     */
+    count: number;
+    /**
+     * When the last of them ended. Null while one is open (`open` above 0), and
+     * null with `open` 0 when the end is not known: the gateway deleted its
+     * record before the server read it, or that record cannot be read. Do not
+     * show such a connection as open.
+     */
+    last_ended_at: string | null;
+    /**
+     * How many of them are still open.
+     */
+    open: number;
+};
+
+/**
  * A single persisted audit log entry, as returned by the query API.
  */
 export type AuditEntry = {
@@ -601,6 +623,7 @@ export type AuditEntry = {
     actor_source?: string | null;
     actor_username?: string | null;
     at: string;
+    connections?: null | AuditConnections;
     event_kind: string;
     event_payload: unknown;
     id: number;

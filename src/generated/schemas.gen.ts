@@ -34,6 +34,7 @@ export type {
   AttentionListEntry,
   AttentionMessage,
   AttentionStatus,
+  AuditConnections,
   AuditEntry,
   AuditFacetColumn,
   AuditFacetValue,
