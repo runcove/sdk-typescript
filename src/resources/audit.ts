@@ -56,8 +56,9 @@ export class AuditResource {
    * The values one column of the audit log takes, each with how many rows it
    * would show (`GET /api/audit/facets`). Scope: `audit:read`. Takes the
    * filters of `list` plus `q`; the column's own filter is ignored, so every
-   * choice is listed. At most 100 values, by count; `truncated` says more
-   * existed, and `matching` is how many rows `list` returns under every filter.
+   * choice is listed. At most 100 values, by count, but every event kind the
+   * server names; `truncated` says more existed, and `matching` is how many
+   * rows `list` returns under every filter.
    * The caller sees only what `list` shows them; `who` (`me`, `others_on_mine`,
    * `anyone` or `self`) picks whose records are counted.
    */

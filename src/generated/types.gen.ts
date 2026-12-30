@@ -659,7 +659,7 @@ export type AuditFacetValue = {
 
 /**
  * A column's values, most rows first (then by value), at most
- * [`MAX_FACET_VALUES`].
+ * [`MAX_FACET_VALUES`], and every event kind the server names.
  */
 export type AuditFacets = {
     column: AuditFacetColumn;
