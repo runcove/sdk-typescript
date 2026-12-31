@@ -56,7 +56,7 @@
   },
   "overrides": {
     "@hey-api/json-schema-ref-parser": {
-      "js-yaml": "4.3.2"
+      "js-yaml": "4.3.3"
     },
     "@modelcontextprotocol/client": "2.3.0",
     "cross-spawn": "7.1.1",
