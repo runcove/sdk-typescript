@@ -38,6 +38,7 @@ export const ERROR_CODES = [
   "clone_source_not_found",
   "wake_target_not_found",
   "disk_rollback_not_named",
+  "guest_data_not_written",
   "feature_disabled",
   "port_not_allowed",
   "port_not_primary",
