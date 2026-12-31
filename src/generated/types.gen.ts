@@ -221,6 +221,18 @@ export type AdminHostStateResponse = {
      */
     connection_table_notices?: Array<string>;
     /**
+     * The VMs whose old disk keeps its device number, by id. `None` for a key
+     * without `admin:vms:read`, as it names VMs. Not `required` in the schema:
+     * a daemon that predates it omits it.
+     */
+    disk_numbers_kept?: Array<string> | null;
+    /**
+     * Why it cannot be told which VMs' old disks keep their number;
+     * `disk_numbers_kept` is `None` then. Not `required` in the schema: a daemon
+     * that predates it omits it.
+     */
+    disk_numbers_unread?: string | null;
+    /**
      * Version of the guest agent this build embeds, or `None` when it
      * embeds none. It stays set when the daemon could not extract the agent
      * at startup (`agent_hot_patch` then says so). The admin Guest Agents
@@ -1882,6 +1894,13 @@ export type HealthResponse = {
      */
     connection_limit_off?: string | null;
     /**
+     * How many VMs' old disks keep their device number, because cove's root step
+     * could not finish giving them back. It tries again by itself; the log of its `cove-blk-free@` service says why.
+     * `status` stays `ok`. Absent when there is none, and from servers that
+     * predate the field.
+     */
+    disk_numbers_kept?: number | null;
+    /**
      * `true` while this daemon's config asks for egress enforcement
      * (`[network.egress] enforce`), which is in progress and for a test host
      * only. Absent when it does not, and from servers that predate the field.
@@ -2323,13 +2342,19 @@ export type MoveVmRequest = {
      */
     dry_run?: boolean;
     /**
+     * The VM may run: it hibernates, moves and wakes on the new host, and its
+     * programs go on. It gets a new address. Without this only a stopped VM is
+     * moved. Send it with the dry run too, and again to go on with such a move.
+     */
+    hibernate?: boolean;
+    /**
      * The `seen` of the dry run whose list the person was shown. A start that
      * ends something is refused without it, and when the list has changed
      * since. Going on with a move that has started needs none.
      */
     seen?: string | null;
     /**
-     * Go on when the old host does not answer about its activity log. What
+     * Go on when the old host's activity log cannot be read to its end. What
      * that log still held about the VM and this server had not read, deletes
      * included, is then lost for good. A log that can be read is read as
      * ever, and a dry run ignores this.
@@ -3090,7 +3115,7 @@ export type OpenVmMove = {
     vm_name: string;
     /**
      * What an administrator can do about the move, as a sentence. Absent
-     * while it runs.
+     * while a move that does not hibernate the VM runs.
      */
     what_to_do?: string | null;
 };
@@ -8065,7 +8090,7 @@ export type CancelVmMoveResponse = CancelVmMoveResponses[keyof CancelVmMoveRespo
 
 export type MoveVmData = {
     /**
-     * `to` is required; `dry_run` and `skip_unread_activity` default to false.
+     * `to` is required; `dry_run`, `skip_unread_activity` and `hibernate` default to false.
      */
     body: MoveVmRequest;
     path: {
