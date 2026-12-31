@@ -2900,6 +2900,27 @@ export type OfferVmOwnerRequest = {
 };
 
 /**
+ * Something a change ended that is still not confirmed as ended
+ * (`open_ends` in the system status): it may still be in use.
+ */
+export type OpenEnd = {
+    /**
+     * The part of cove that has not confirmed it (`power`, `public_access`,
+     * ...). More may be added.
+     */
+    feature: string;
+    /**
+     * Whole minutes since the change.
+     */
+    open_minutes: number;
+    /**
+     * The VM's name, or its ID when no record has a name for it. Absent when
+     * it is not known which VMs it is about: it may be any.
+     */
+    vm?: string | null;
+};
+
+/**
  * The outcome of accepting an offer.
  */
 export type OwnerAcceptDto = {
@@ -4418,6 +4439,13 @@ export type SystemStatus = {
     local?: null | LocalStatus;
     memory_total_mb: number;
     memory_used_mb: number;
+    /**
+     * What changes that took access to a VM away ended, and what is still not
+     * confirmed as ended 10 minutes later, the oldest first. `null` when it
+     * couldn't be read, which is not the same as empty; absent from older
+     * servers.
+     */
+    open_ends?: Array<OpenEnd> | null;
     paused: number;
     pool: Array<PoolStatus>;
     running: number;
@@ -15489,7 +15517,7 @@ export type WakeVmErrors = {
      */
     404: ApiError;
     /**
-     * Invalid state transition, or no available checkpoint, or its saved memory is gone (`invalid_state_transition`; start a `Hibernated` VM to boot its current disk); or no `checkpoint_id` on a `Stopped` VM whose latest checkpoint is disk-only, or on a `Hibernated` VM whose disk was written after it was hibernated (`disk_rollback_not_named`, whose `message` names both ways forward); or the checkpoint's saved config holds something it cannot be restored from, such as a section cove never configures, a disk that is no seed or other than one net (`invalid_state_transition`; the message says why and what to do instead); or the host has no room for the memory a `Hibernated` VM's wake brings back. Waking is admitted as creating is: every VM slot in use, not enough memory headroom, or swap over the host's threshold refuses the wake and the VM stays `Hibernated`. Unlike `createVm`, whose `[capacity] max_vms` refusal is a 503 `capacity_exhausted`, a wake refused by either slot limit answers this 409 `vm_limit_exceeded`. These answer with different bodies, so the schema is a union of them: a state conflict returns the `ApiError` envelope; a denial returns a `DenyReason` carrying the numbers behind the refusal.
+     * Invalid state transition, or no available checkpoint, or its saved memory is gone (`invalid_state_transition`; start a `Hibernated` VM to boot its current disk); or no `checkpoint_id` on a `Stopped` VM whose latest checkpoint is disk-only, or on a `Hibernated` VM whose disk was written after it was hibernated (`disk_rollback_not_named`, whose `message` names both ways forward); or the checkpoint's saved config holds something it cannot be restored from, such as a section cove never configures, a disk that is no seed or other than one net (`invalid_state_transition`; the message says why and what to do instead); or an access to the VM was taken away, it is not confirmed that everything using it has ended, and the checkpoint's memory may still have it (`invalid_state_transition`; the message says what to do, or to try again); or the host has no room for the memory a `Hibernated` VM's wake brings back. Waking is admitted as creating is: every VM slot in use, not enough memory headroom, or swap over the host's threshold refuses the wake and the VM stays `Hibernated`. Unlike `createVm`, whose `[capacity] max_vms` refusal is a 503 `capacity_exhausted`, a wake refused by either slot limit answers this 409 `vm_limit_exceeded`. These answer with different bodies, so the schema is a union of them: a state conflict returns the `ApiError` envelope; a denial returns a `DenyReason` carrying the numbers behind the refusal.
      */
     409: VmConflictResponse;
     /**
@@ -15547,7 +15575,7 @@ export type CloneVmErrors = {
      */
     404: ApiError;
     /**
-     * `new_vm_name` is taken, `source` is not `Running`/`Paused`, the checkpoint was taken while the VM ran with nested virtualisation on and `source` is not opted in to it (replace the checkpoint), or an admission/quota denial on the clone's resources, or `tags` has more than 50 entries (`too_many_tags`), or the checkpoint's saved config holds something it cannot be restored from, such as a section cove never configures, a disk that is no seed or other than one net (`invalid_state_transition`; the message says why and what to do instead), or an agent clones a VM that already has 50 tags (`too_many_tags`; the copy's `cove:created-by: agent` tag would be the 51st). These answer with different bodies, so the schema is a union of them: a taken name answers `vm_name_taken` with the same body as `createVm` — `name`, plus `retry_after_secs` when the name was given up too recently, by a delete or a rename, and is still in its cooldown; a state conflict returns the `ApiError` envelope; a denial returns a `DenyReason` carrying the numbers behind the refusal.
+     * `new_vm_name` is taken, `source` is not `Running`/`Paused`, the checkpoint was taken while the VM ran with nested virtualisation on and `source` is not opted in to it (replace the checkpoint), or an admission/quota denial on the clone's resources, or `tags` has more than 50 entries (`too_many_tags`), or the checkpoint's saved config holds something it cannot be restored from, such as a section cove never configures, a disk that is no seed or other than one net (`invalid_state_transition`; the message says why and what to do instead), or an access to `source` was taken away, it is not confirmed that everything using it has ended, and the memory the clone would start from may still have it (`invalid_state_transition`; the message says what to do, or to try again), or an agent clones a VM that already has 50 tags (`too_many_tags`; the copy's `cove:created-by: agent` tag would be the 51st). These answer with different bodies, so the schema is a union of them: a taken name answers `vm_name_taken` with the same body as `createVm` — `name`, plus `retry_after_secs` when the name was given up too recently, by a delete or a rename, and is still in its cooldown; a state conflict returns the `ApiError` envelope; a denial returns a `DenyReason` carrying the numbers behind the refusal.
      */
     409: VmCloneConflictResponse;
     /**
