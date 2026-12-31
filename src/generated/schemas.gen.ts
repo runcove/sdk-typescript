@@ -134,6 +134,8 @@ export type {
   OffboardWarpgateUserOutcome,
   OffboardWebhook,
   OfferVmOwnerRequest,
+  OldSignIn,
+  OldSignIns,
   OpenEnd,
   OwnerAcceptDto,
   OwnerOfferDetailDto,

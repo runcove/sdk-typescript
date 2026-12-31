@@ -71,11 +71,9 @@ import { CoveClient, BearerAuth, TicketAuth } from "@runcove/sdk";
 // 1. Bearer API key (`cvk_…`) — the external bearer listener (`[api] bind`).
 new CoveClient({ baseUrl, token: "cvk_..." });
 
-// 2. Warpgate SSO ticket — the credential the `cove` CLI persists after
-//    `cove login` (contexts/<name>/ticket under ~/Library/Application
-//    Support/cove on macOS or ~/.config/cove on Linux, <name> being the
-//    line in current-context there). Works against a deployment that has
-//    NOT enabled the bearer listener. Note: sensitive ops (e.g. delete) may
+// 2. Warpgate SSO ticket, if you have one — for the Warpgate-fronted
+//    listener. `cove login` leaves no ticket for a program to read, so a
+//    program uses an API key (1). Note: sensitive ops (e.g. delete) may
 //    trigger Warpgate's interactive sudo step-up, which a headless caller
 //    cannot satisfy — use a bearer key for automation. Nine admin operations
 //    are the exception: they refuse every bearer key with 401 `sudo_required`.
@@ -83,7 +81,7 @@ new CoveClient({ baseUrl, token: "cvk_..." });
 //    offboardUser, enableUser and purgeUser need a ticket or a session; drainHost and
 //    restoreVms are never served on the Warpgate-fronted listener either, so
 //    in practice they run on the host's Unix socket.
-new CoveClient({ baseUrl, ticket: readFileSync(ticketPath, "utf8").trim() });
+new CoveClient({ baseUrl, ticket });
 
 // 3. A custom strategy — the swap-in point for a future auth model. Implement
 //    `CoveAuth` (sync or async `apply`, e.g. to refresh an OAuth token).

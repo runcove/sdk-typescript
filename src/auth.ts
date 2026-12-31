@@ -61,13 +61,11 @@ export class BearerAuth implements CoveAuth {
 }
 
 /**
- * `Authorization: Warpgate <ticket>` — the Warpgate SSO ticket the `cove` CLI
- * persists after `cove login` (`contexts/<name>/ticket` under
- * `~/Library/Application Support/cove` on macOS or `~/.config/cove` on Linux,
- * `<name>` being the line in `current-context` there). Works against a deployment that has
- * not enabled the external bearer listener; note that sensitive operations may
- * trigger Warpgate's interactive sudo step-up, which a headless caller cannot
- * satisfy (that is what {@link BearerAuth} is for).
+ * `Authorization: Warpgate <ticket>` — a Warpgate SSO ticket, for the
+ * Warpgate-fronted listener. `cove login` leaves no ticket for a program to
+ * read: a program uses an API key ({@link BearerAuth}). Sensitive operations
+ * may also trigger Warpgate's interactive sudo step-up, which a headless caller
+ * cannot satisfy.
  */
 export class TicketAuth implements CoveAuth {
   /** ECMAScript private, so the ticket never serializes — see {@link BearerAuth}. */
@@ -95,10 +93,9 @@ export interface AuthOptions {
    */
   token?: string;
   /**
-   * Warpgate SSO ticket — the credential the `cove` CLI persists after
-   * `cove login`. Shorthand for {@link TicketAuth} — sent as
-   * `Authorization: Warpgate …` to the main Warpgate-fronted listener, so it
-   * works against a deployment that has NOT enabled the bearer listener.
+   * Warpgate SSO ticket. Shorthand for {@link TicketAuth} — sent as
+   * `Authorization: Warpgate …` to the main Warpgate-fronted listener.
+   * `cove login` leaves none for a program to read: use an API key (`token`).
    */
   ticket?: string;
 }

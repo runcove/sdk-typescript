@@ -2900,6 +2900,49 @@ export type OfferVmOwnerRequest = {
 };
 
 /**
+ * One sign-in of the old login-code page that the server cannot end.
+ */
+export type OldSignIn = {
+    /**
+     * When it was made (RFC 3339, UTC).
+     */
+    created_at: string;
+    /**
+     * When it runs out by itself; absent when that was not recorded.
+     */
+    expires_at?: string | null;
+    username: string;
+};
+
+/**
+ * The CLI sign-ins made on the old login-code page that are still valid.
+ * They all end a day after the server first ran without that page.
+ */
+export type OldSignIns = {
+    /**
+     * Those the server cannot end by itself, because an early version did
+     * not record their gateway ticket. The person's own sign-out everywhere
+     * (`POST /api/me/signins/revoke-all`) ends one. So does an administrator's
+     * `POST /api/admin/users/{username}/revoke-sessions`, which also ends the
+     * person's connected apps and the service keys bound to them.
+     */
+    cannot_end?: Array<OldSignIn>;
+    /**
+     * When the last of them ends (RFC 3339, UTC).
+     */
+    ends_at: string;
+    /**
+     * They should have ended over an hour ago: the gateway does not delete
+     * them. The server tries again every 5 minutes.
+     */
+    overdue?: boolean;
+    /**
+     * How many are still valid and end then, or earlier by themselves.
+     */
+    still_valid: number;
+};
+
+/**
  * Something a change ended that is still not confirmed as ended
  * (`open_ends` in the system status): it may still be in use.
  */
@@ -4439,6 +4482,7 @@ export type SystemStatus = {
     local?: null | LocalStatus;
     memory_total_mb: number;
     memory_used_mb: number;
+    old_sign_ins?: null | OldSignIns;
     /**
      * What changes that took access to a VM away ended, and what is still not
      * confirmed as ended 10 minutes later, the oldest first. `null` when it

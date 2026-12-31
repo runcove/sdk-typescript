@@ -4,15 +4,13 @@
 // Against a real host — pick the credential matching the listener behind COVE_URL:
 //   bearer listener ([api] bind):    COVE_URL=... COVE_TOKEN=cvk_... node examples/create-exec-destroy.mjs
 //   Warpgate-fronted main listener:  COVE_URL=... COVE_TICKET=... node examples/create-exec-destroy.mjs
-// (COVE_TICKET falls back to the ticket the `cove` CLI stores after `cove login`.)
+// `cove login` leaves no ticket to use here: make an API key with `cove key create`.
 //
 // Without a host (in-memory fake server, demonstrates the full flow offline):
 //   node examples/create-exec-destroy.mjs --mock
 //
 // Run `npm run build` first: inside this package, `@runcove/sdk` resolves to its own
 // build (dist/) through the package's "exports"; an installed user gets the same import.
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { CoveClient, CoveAPIError } from "@runcove/sdk";
 
 const mock = process.argv.includes("--mock");
@@ -68,24 +66,8 @@ function requireEnv(key) {
 function credential() {
   if (process.env.COVE_TOKEN) return { token: process.env.COVE_TOKEN };
   if (process.env.COVE_TICKET) return { ticket: process.env.COVE_TICKET };
-  // `cove login` keeps the ticket in the current context's directory.
-  const configDir =
-    process.platform === "darwin"
-      ? `${homedir()}/Library/Application Support/cove`
-      : `${homedir()}/.config/cove`;
-  try {
-    const context = readFileSync(`${configDir}/current-context`, "utf8").trim();
-    // Only a context name, never a path; and the ticket is that context's
-    // server's, so COVE_URL must name the same server.
-    if (!/^[a-z0-9][a-z0-9._-]{0,62}$/.test(context) || context === "local") {
-      throw new Error("no saved context to read a ticket from");
-    }
-    const cliTicketPath = `${configDir}/contexts/${context}/ticket`;
-    return { ticket: readFileSync(cliTicketPath, "utf8").trim() };
-  } catch {
-    console.error("Set COVE_TOKEN or COVE_TICKET (or `cove login` first). See header comment.");
-    process.exit(1);
-  }
+  console.error("Set COVE_TOKEN (an API key) or COVE_TICKET. See header comment.");
+  process.exit(1);
 }
 
 /**
