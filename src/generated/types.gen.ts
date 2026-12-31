@@ -5313,7 +5313,7 @@ export type TtlPolicyView = {
     /**
      * Seconds until the `max_lifetime_secs` cap expires; `None` if disabled, and
      * while the VM is hibernated or failed: Cove doesn't delete it then. If the
-     * cap has passed, it is deleted soon after it wakes or is recovered.
+     * cap has passed, Cove refuses to wake or recover it until the cap is raised or removed.
      */
     max_life_expires_in_secs?: number | null;
     policy: TtlPolicy;
@@ -5696,7 +5696,7 @@ export type VmDetail = {
     /**
      * Seconds until the `max_lifetime_secs` cap expires; `None` if disabled, and
      * while the VM is hibernated or failed: Cove doesn't delete it then. If the
-     * cap has passed, it is deleted soon after it wakes or is recovered.
+     * cap has passed, Cove refuses to wake or recover it until the cap is raised or removed.
      */
     max_life_expires_in_secs?: number | null;
     /**
