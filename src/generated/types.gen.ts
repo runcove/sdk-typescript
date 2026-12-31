@@ -2593,6 +2593,12 @@ export type OffboardTeam = {
      * The team's name.
      */
     team: string;
+    /**
+     * The names of the person's own VMs that still count to the team. The
+     * person has left it all the same; Cove goes on trying to give them back.
+     * Absent when there is none.
+     */
+    vms_left?: Array<string>;
 };
 
 /**
@@ -3522,6 +3528,12 @@ export type RemoveMemberOutcome = {
     team_keys_minted?: Array<string>;
     unconfirmed_edges?: Array<string>;
     unconfirmed_sessions?: Array<string>;
+    /**
+     * The names of the person's own VMs that still count to the team. The
+     * person is out of it all the same, and Cove goes on trying to give them
+     * back. Absent from an older server, which refuses the removal instead.
+     */
+    vms_left?: Array<string>;
 };
 
 export type RenameBody = {
@@ -4548,7 +4560,7 @@ export type TeamMemberRoleResponse = {
     /**
      * The names of the VMs the change returned from the team to the person.
      * A demotion to viewer returns every VM they had counted to the team;
-     * the audit row names the same VMs. Promotion back to member returns
+     * the audit row names those and the ones in `vms_left`. Promotion back to member returns
      * none to the team.
      */
     reverted_vms: Array<string>;
@@ -4557,6 +4569,12 @@ export type TeamMemberRoleResponse = {
      * team, when the change ended their admin role. They keep working.
      */
     team_keys_minted: Array<string>;
+    /**
+     * The names of those that could not be returned yet and still count to
+     * the team. The role has changed all the same; Cove goes on trying.
+     * Absent from an older server, which refuses the change instead.
+     */
+    vms_left?: Array<string>;
 };
 
 /**
