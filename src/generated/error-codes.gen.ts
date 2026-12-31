@@ -60,6 +60,7 @@ export const ERROR_CODES = [
   "storage_error",
   "crypto_error",
   "expiry_changed",
+  "expiry_already_over",
   "guest_agent_too_old",
   "file_not_found",
   "file_not_regular",

@@ -1639,7 +1639,7 @@ export type EnableUserResponse = {
  * `snake_case`, `<subject>_<condition>`: the subject is
  * the thing that went wrong, not the endpoint.
  */
-export type ErrorCode = 'validation_failed' | 'internal_error' | 'resource_not_found' | 'unavailable' | 'rate_limited' | 'database_unavailable' | 'invalid_config' | 'CLI_TOO_OLD' | 'vm_not_found' | 'vm_name_taken' | 'invalid_vm_name' | 'capacity_exhausted' | 'invalid_state_transition' | 'secrets_restoring' | 'create_failed_vm_kept' | 'vm_access_denied' | 'admin_required' | 'too_many_tags' | 'tag_reserved_prefix' | 'tag_invalid_key' | 'tag_invalid_value' | 'tag_invalid' | 'team_has_vms' | 'team_not_found' | 'user_not_provisioned' | 'user_never_signed_in' | 'image_rejected' | 'unknown_image' | 'secret_name_invalid' | 'checkpoint_conflict' | 'checkpoint_not_found' | 'clone_source_not_found' | 'wake_target_not_found' | 'disk_rollback_not_named' | 'feature_disabled' | 'port_not_allowed' | 'port_not_primary' | 'primary_port_not_removable' | 'identity_missing' | 'identity_invalid' | 'credential_missing' | 'credential_invalid' | 'credential_expired' | 'scope_denied' | 'destructive_not_granted' | 'sudo_required' | 'ticket_required' | 'user_disabled' | 'platform_not_available' | 'cli_distribution_not_configured' | 'webhook_not_found' | 'webhook_access_denied' | 'webhook_subscription_disabled' | 'storage_error' | 'crypto_error' | 'expiry_changed' | 'guest_agent_too_old' | 'file_not_found' | 'file_not_regular' | 'file_path_denied' | 'file_too_large' | 'guest_disk_full' | 'upload_stalled' | 'setup_wipe_unconfirmed' | 'client_address_denied' | 'origin_not_trusted' | 'desktop_not_supported' | 'desktop_disabled' | 'needs_browser' | 'single_sign_on_needed';
+export type ErrorCode = 'validation_failed' | 'internal_error' | 'resource_not_found' | 'unavailable' | 'rate_limited' | 'database_unavailable' | 'invalid_config' | 'CLI_TOO_OLD' | 'vm_not_found' | 'vm_name_taken' | 'invalid_vm_name' | 'capacity_exhausted' | 'invalid_state_transition' | 'secrets_restoring' | 'create_failed_vm_kept' | 'vm_access_denied' | 'admin_required' | 'too_many_tags' | 'tag_reserved_prefix' | 'tag_invalid_key' | 'tag_invalid_value' | 'tag_invalid' | 'team_has_vms' | 'team_not_found' | 'user_not_provisioned' | 'user_never_signed_in' | 'image_rejected' | 'unknown_image' | 'secret_name_invalid' | 'checkpoint_conflict' | 'checkpoint_not_found' | 'clone_source_not_found' | 'wake_target_not_found' | 'disk_rollback_not_named' | 'feature_disabled' | 'port_not_allowed' | 'port_not_primary' | 'primary_port_not_removable' | 'identity_missing' | 'identity_invalid' | 'credential_missing' | 'credential_invalid' | 'credential_expired' | 'scope_denied' | 'destructive_not_granted' | 'sudo_required' | 'ticket_required' | 'user_disabled' | 'platform_not_available' | 'cli_distribution_not_configured' | 'webhook_not_found' | 'webhook_access_denied' | 'webhook_subscription_disabled' | 'storage_error' | 'crypto_error' | 'expiry_changed' | 'expiry_already_over' | 'guest_agent_too_old' | 'file_not_found' | 'file_not_regular' | 'file_path_denied' | 'file_too_large' | 'guest_disk_full' | 'upload_stalled' | 'setup_wipe_unconfirmed' | 'client_address_denied' | 'origin_not_trusted' | 'desktop_not_supported' | 'desktop_disabled' | 'needs_browser' | 'single_sign_on_needed';
 
 /**
  * Data of the terminal `exit` event of `POST /vms/{name}/exec`.
@@ -5057,12 +5057,24 @@ export type TtlPolicyView = {
      */
     deletes_in_secs?: number | null;
     /**
+     * How many seconds of a maximum lifetime the VM has used, in any state:
+     * counted from when it was claimed from the pool, otherwise from its
+     * creation. A lifetime no longer than this is over already, and setting it
+     * answers 409 `expiry_already_over`. Absent from older servers.
+     */
+    lifetime_age_secs?: number | null;
+    /**
      * Seconds until the `max_lifetime_secs` cap expires; `None` if disabled, and
      * while the VM is hibernated or failed: Cove doesn't delete it then. If the
      * cap has passed, it is deleted soon after it wakes or is recovered.
      */
     max_life_expires_in_secs?: number | null;
     policy: TtlPolicy;
+    /**
+     * How many seconds of a delete-after-stop the VM has used, by the same
+     * rule. Present only while the VM is stopped by a stop that counts for it.
+     */
+    stopped_for_secs?: number | null;
 };
 
 /**
@@ -13043,7 +13055,7 @@ export type SetVmExpiryErrors = {
      */
     404: ApiError;
     /**
-     * `expiry_changed`: the VM holds another policy than the one in `seen_ttl_policy`. Nothing was saved.
+     * `expiry_changed`: the VM holds another policy than the one in `seen_ttl_policy`. `expiry_already_over`: the rule would delete the VM at once. Nothing was saved.
      */
     409: ApiError;
     /**
