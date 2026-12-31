@@ -2970,11 +2970,26 @@ export type OwnerAcceptDto = {
     new_owner: string;
     previous_owner: string;
     /**
-     * What became of the VM's secrets: `delivered` (the previous owner's
-     * are gone from the guest and the new owner's are in), `not_running`
-     * (the next start brings them), `failed` (the guest is wiped again at
-     * its next lifecycle event; none of the new owner's were sent), or
-     * `not_applicable` (secrets are off on this host).
+     * `previous_owner_may_remain`, whatever `secrets_redelivery` says: Cove
+     * couldn't confirm that the previous owner's secrets were removed, so
+     * they may still be in the VM, and that owner revokes the ones that
+     * matter. So it is for a paused or hibernated VM, which keeps its memory.
+     * `new_owner_incomplete`, with `failed`: the previous owner's were
+     * removed, and none or only some of the new owner's are delivered yet;
+     * Cove is trying again. Missing when the removal was confirmed, by the VM
+     * or because it is stopped, and nothing else failed; a server that does
+     * not know this field leaves it out too. The removal is one of files: a
+     * running program can still hold a secret it had read until the VM is
+     * stopped and started, so the previous owner changes the ones that matter.
+     */
+    secrets_failure?: string | null;
+    /**
+     * What became of the VM's secrets: `delivered` (the files with the
+     * previous owner's were removed and the new owner's delivered), `not_running`
+     * (they are delivered at its next start), `failed` (`secrets_failure`
+     * says what that means for the VM), or `not_applicable` (this host
+     * delivers no secrets to the VM: they are off here, or another control
+     * host made it).
      */
     secrets_redelivery: string;
     /**
@@ -2983,15 +2998,16 @@ export type OwnerAcceptDto = {
     vm: string;
     /**
      * Everyone who can still SSH or exec into the VM now it is the new
-     * owner's: the new owner's user-scope secrets reach all of them.
+     * owner's: all of them can read the new owner's own secrets and those of
+     * all the new owner's teams.
      */
     who_keeps_access: Array<VmAccessHolderDto>;
 };
 
 /**
  * What `GET /api/vms/{name}/owner-offer` answers for the recipient: the
- * offer, and who still reaches the VM once it is theirs, so they know where
- * their user-scope secrets will land.
+ * offer, and who still reaches the VM once it is theirs, so they know who
+ * will be able to read their own secrets and those of all their teams.
  */
 export type OwnerOfferDetailDto = {
     offer: OwnerOfferDto;
@@ -5998,7 +6014,7 @@ export type WebhookCreateInput = {
     /**
      * Event kind strings to subscribe to. `"server"` scope is scanned for
      * exact-match strings (e.g. `"vm.stopped"`); the kinds never sent to a webhook
-     * (`keys.*`, `warpgate.statement_pin` and `warpgate.session_statement`) are rejected.
+     * (`keys.*`, `warpgate.statement_pin`, `warpgate.session_statement` and `vm.owner_secrets_removal`) are rejected.
      * May be left out when `event_groups` names a group.
      */
     events?: Array<string>;
@@ -6153,7 +6169,7 @@ export type WebhookSubscription = {
     /**
      * Sorted event-kind strings the subscription matches (exact-match
      * dispatch, e.g. `"vm.stopped"`). The kinds never sent to a webhook (`keys.*` and
-     * `warpgate.statement_pin` and `warpgate.session_statement`) are rejected at creation.
+     * `warpgate.statement_pin`, `warpgate.session_statement` and `vm.owner_secrets_removal`) are rejected at creation.
      * Every event it gets now: those of its `event_groups` are written out.
      */
     events: Array<string>;
@@ -8159,7 +8175,7 @@ export type ListAuditData = {
          */
         not_source_ip?: Array<string>;
         /**
-         * `me` (or absent): the read described above. `others_on_mine`: only rows other people wrote about VMs you created, of the lifecycle, session, rename and detail kinds a person a VM is shared with reads, without `source_ip`, `actor_key_id`, `request_id` or reason, at most 100 a page. A VM you created that is now a team's still counts; one that is deleted counts if you owned it then. `user`, `kind` and `since`/`until` narrow it; `key_id` and `source_ip` match nothing in it. `anyone`: `me` and `others_on_mine` in one read, newest first, a row that both would show once, at most 100 a page; each row is redacted as the read that shows it redacts it (your own rows whole, other people's without origin), and `key_id` and `source_ip` match only your own rows, and other people's on a VM you own and name, as `me` does, and a `user` filter naming only other people reads what `others_on_mine` reads. For a Cove admin `anyone` is `me`: the whole log, unredacted, with `me`'s page size. `self`: only the rows you wrote yourself, for a Cove admin too, and on a VM you name; a `user` filter naming only other people leaves nothing. It is for a person, also with their own key: a team's or a service's key gets 400.
+         * `me` (or absent): the read described above. `others_on_mine`: only rows other people wrote about VMs you created, of the lifecycle, session, rename and detail kinds a person a VM is shared with reads, without `source_ip`, `actor_key_id`, `request_id` or reason, at most 100 a page. A VM you created that is now a team's still counts; one that is deleted counts if you owned it then. As a person you also read there that somebody offered a VM of yours to a new owner (`vm.owner_offered`) and that a VM that was yours has one (`vm.owner_transferred`, whose `offered_by` says who offered it): the only row of that VM you still read once you can't reach it, and naming the VM is refused as for any other. `vm.owner_secrets_removal` says in `removal` whether the removal of your secrets from it was `confirmed` (the files are gone; a running program can still hold one it had read, until the VM is stopped and started) or `not_confirmed`, and then in `names` which of your own may still be in it (null when they couldn't be read) and in `others` whether, at the hand-over, a team or project of yours that the new owner isn't in had secrets, which may be in it too (null when none was found and one of them couldn't be read); without that row it isn't known. Nobody but you and a Cove admin reads it, and it carries no `vm_id` of its own (the payload has it). `user`, `kind` and `since`/`until` narrow it; `key_id` and `source_ip` match nothing in it. `anyone`: `me` and `others_on_mine` in one read, newest first, a row that both would show once, at most 100 a page; each row is redacted as the read that shows it redacts it (your own rows whole, other people's without origin), and `key_id` and `source_ip` match only your own rows, and other people's on a VM you own and name, as `me` does, and a `user` filter naming only other people reads what `others_on_mine` reads. For a Cove admin `anyone` is `me`: the whole log, unredacted, with `me`'s page size. `self`: only the rows you wrote yourself, for a Cove admin too, and on a VM you name; a `user` filter naming only other people leaves nothing. It is for a person, also with their own key: a team's or a service's key gets 400.
          */
         who?: string;
         /**
@@ -15736,7 +15752,7 @@ export type CreateWebhookErrors = {
      */
     404: ApiError;
     /**
-     * Validation failure: bad URL, bad event kind, unknown event group, neither an event nor a group, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin` or `warpgate.session_statement`).
+     * Validation failure: bad URL, bad event kind, unknown event group, neither an event nor a group, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin`, `warpgate.session_statement` or `vm.owner_secrets_removal`).
      */
     422: ApiError;
     /**
@@ -15945,7 +15961,7 @@ export type UpdateWebhookErrors = {
      */
     404: ApiError;
     /**
-     * Validation failure: bad URL, bad event kind, unknown event group, neither an event nor a group, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin` or `warpgate.session_statement`).
+     * Validation failure: bad URL, bad event kind, unknown event group, neither an event nor a group, or a kind never sent to a webhook (`keys.*`, `warpgate.statement_pin`, `warpgate.session_statement` or `vm.owner_secrets_removal`).
      */
     422: ApiError;
     /**

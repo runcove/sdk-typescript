@@ -814,8 +814,8 @@ shared with you), `listAccess`, `grantAccess`, `revokeAccess` (`access:read` /
 `access:write`, the VM's owner or an administrator). A person's team VM changes
 hands in two steps: the owner (or an administrator, or an admin of the team) calls
 `offerOwner(name, { recipient })`, and the recipient reads the offer with
-`getOwnerOffer` (it includes `who_keeps_access`, everyone their user-scope
-secrets will reach) and calls `acceptOwnerOffer`, or `withdrawOwnerOffer` (the
+`getOwnerOffer` (it includes `who_keeps_access`, everyone who will be able to
+read their own secrets and those of all their teams) and calls `acceptOwnerOffer`, or `withdrawOwnerOffer` (the
 offerer withdraws, the recipient declines). `meta.users()` lists every
 username the server knows (`vms:read`, and over an API key an admin key, like
 `teams.list`), and `meta.openapi()` returns the server's own

@@ -709,8 +709,9 @@ export class VmsResource {
 
   /**
    * The pending offer of a VM, and `who_keeps_access`: everyone who can still
-   * SSH into it or run commands in it once the recipient owns it, so the
-   * recipient sees where their user-scope secrets will land before accepting.
+   * SSH into it or run commands in it once the recipient owns it: all of them
+   * will be able to read the recipient's own secrets and those of all their
+   * teams.
    * Scope: `access:read`; the offerer side and the recipient may read it.
    * 404 absent, not yours, or no pending offer.
    */
@@ -736,9 +737,12 @@ export class VmsResource {
    * Accept a VM's pending offer, making the caller its owner. Only the
    * recipient accepts, as a person (their own session or personal API key,
    * not a connected app). Scope: `access:write`. The VM's secrets are
-   * delivered again: the previous owner's user-scope secrets leave the guest,
-   * then the new owner's arrive; `secrets_redelivery` says how that went
-   * (`delivered`, `not_running`, `failed` or `not_applicable`) and
+   * delivered again: the previous owner's leave the VM, then the caller's own
+   * and those of all their teams arrive, readable by everyone who can get into
+   * it; `secrets_redelivery` says how that went (`delivered`, `not_running`,
+   * `failed` or `not_applicable`), `secrets_failure` whether the previous
+   * owner's may still be in the VM (`previous_owner_may_remain`) or the
+   * caller's aren't all delivered yet (`new_owner_incomplete`), and
    * `who_keeps_access` lists everyone who can still SSH or exec into the VM.
    * 404 absent, no pending offer or it lapsed, or the caller may not accept
    * it; 409 the owner, team or offer changed meanwhile: read it and retry.
