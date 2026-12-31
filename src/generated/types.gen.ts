@@ -6144,7 +6144,7 @@ export type YourCove = {
 export type YourCoveLight = {
     id: string;
     /**
-     * What a person calls it: "Reaching your VMs".
+     * What a person calls it: "VM network".
      */
     name: string;
     /**
