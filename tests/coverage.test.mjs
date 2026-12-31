@@ -26,6 +26,7 @@ const PENDING_OTHER_LANE = new Map([
   ["putTeamMember", "setting a team member's role is served before Teams is switched on (`[web] teams_enabled`, off by default); the method, in both SDKs, comes with the Teams piece"],
   ["listTeamActivity", "a team's activity listing is served before Teams is switched on (`[web] teams_enabled`, off by default); the method, in both SDKs, comes with the Teams piece"],
   ["deleteTrustPolicy", "served on the bearer listener but not yet wrapped by the SDK; each needs a method, types and tests, which is a pull request of its own"],
+  ["forceStopVm", "served on the bearer listener but not yet wrapped by the SDK; the method, in both SDKs, comes in a pull request of its own"],
   ["getVmDesktop", "in the contract before anything answers it (it refuses with `desktop_not_supported`); the method comes with the piece that builds the desktop"],
   ["setVmDesktop", "in the contract before anything answers it (it refuses with `desktop_not_supported`); the method comes with the piece that builds the desktop"],
   ["getVmSelfToken", "served on the bearer listener but not yet wrapped by the SDK; each needs a method, types and tests, which is a pull request of its own"],
