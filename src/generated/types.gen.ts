@@ -1639,7 +1639,7 @@ export type EnableUserResponse = {
  * `snake_case`, `<subject>_<condition>`: the subject is
  * the thing that went wrong, not the endpoint.
  */
-export type ErrorCode = 'validation_failed' | 'internal_error' | 'resource_not_found' | 'unavailable' | 'rate_limited' | 'database_unavailable' | 'invalid_config' | 'CLI_TOO_OLD' | 'vm_not_found' | 'vm_name_taken' | 'invalid_vm_name' | 'capacity_exhausted' | 'invalid_state_transition' | 'secrets_restoring' | 'create_failed_vm_kept' | 'vm_access_denied' | 'admin_required' | 'too_many_tags' | 'tag_reserved_prefix' | 'tag_invalid_key' | 'tag_invalid_value' | 'tag_invalid' | 'team_has_vms' | 'team_not_found' | 'user_not_provisioned' | 'user_never_signed_in' | 'image_rejected' | 'unknown_image' | 'secret_name_invalid' | 'checkpoint_conflict' | 'checkpoint_not_found' | 'clone_source_not_found' | 'wake_target_not_found' | 'disk_rollback_not_named' | 'guest_data_not_written' | 'feature_disabled' | 'port_not_allowed' | 'port_not_primary' | 'primary_port_not_removable' | 'identity_missing' | 'identity_invalid' | 'credential_missing' | 'credential_invalid' | 'credential_expired' | 'scope_denied' | 'destructive_not_granted' | 'sudo_required' | 'ticket_required' | 'user_disabled' | 'platform_not_available' | 'cli_distribution_not_configured' | 'webhook_not_found' | 'webhook_access_denied' | 'webhook_subscription_disabled' | 'storage_error' | 'crypto_error' | 'expiry_changed' | 'expiry_already_over' | 'guest_agent_too_old' | 'file_not_found' | 'file_not_regular' | 'file_path_denied' | 'file_too_large' | 'guest_disk_full' | 'upload_stalled' | 'setup_wipe_unconfirmed' | 'client_address_denied' | 'origin_not_trusted' | 'desktop_not_supported' | 'desktop_disabled' | 'needs_browser' | 'single_sign_on_needed';
+export type ErrorCode = 'validation_failed' | 'internal_error' | 'resource_not_found' | 'unavailable' | 'rate_limited' | 'database_unavailable' | 'invalid_config' | 'CLI_TOO_OLD' | 'vm_not_found' | 'vm_name_taken' | 'invalid_vm_name' | 'capacity_exhausted' | 'invalid_state_transition' | 'secrets_restoring' | 'disk_upload_pending' | 'vm_moving' | 'ends_changed' | 'ends_not_seen' | 'ends_not_confirmed' | 'create_failed_vm_kept' | 'vm_access_denied' | 'admin_required' | 'too_many_tags' | 'tag_reserved_prefix' | 'tag_invalid_key' | 'tag_invalid_value' | 'tag_invalid' | 'team_has_vms' | 'team_not_found' | 'user_not_provisioned' | 'user_never_signed_in' | 'image_rejected' | 'unknown_image' | 'secret_name_invalid' | 'checkpoint_conflict' | 'checkpoint_not_found' | 'clone_source_not_found' | 'wake_target_not_found' | 'disk_rollback_not_named' | 'guest_data_not_written' | 'feature_disabled' | 'port_not_allowed' | 'port_not_primary' | 'primary_port_not_removable' | 'identity_missing' | 'identity_invalid' | 'credential_missing' | 'credential_invalid' | 'credential_expired' | 'scope_denied' | 'destructive_not_granted' | 'sudo_required' | 'ticket_required' | 'user_disabled' | 'platform_not_available' | 'cli_distribution_not_configured' | 'webhook_not_found' | 'webhook_access_denied' | 'webhook_subscription_disabled' | 'storage_error' | 'crypto_error' | 'expiry_changed' | 'expiry_already_over' | 'guest_agent_too_old' | 'file_not_found' | 'file_not_regular' | 'file_path_denied' | 'file_too_large' | 'guest_disk_full' | 'upload_stalled' | 'setup_wipe_unconfirmed' | 'client_address_denied' | 'origin_not_trusted' | 'desktop_not_supported' | 'desktop_disabled' | 'needs_browser' | 'single_sign_on_needed';
 
 /**
  * Data of the terminal `exit` event of `POST /vms/{name}/exec`.
@@ -2285,6 +2285,99 @@ export type LocalStatus = {
      * daemons.
      */
     shadowing_routes?: Array<ShadowingRoute>;
+};
+
+/**
+ * What a move ends, as its asker may see it.
+ */
+export type MoveEnds = {
+    /**
+     * How many more end that the asker may not see.
+     */
+    hidden: number;
+    /**
+     * One line for each thing that ends.
+     */
+    items: Array<string>;
+    /**
+     * Send this back to start the move with exactly this list.
+     */
+    seen: string;
+};
+
+/**
+ * The invites on one published port that a move of its VM ends.
+ */
+export type MoveOpenInvites = {
+    count: number;
+    port: number;
+};
+
+/**
+ * `POST /api/admin/vms/{name}/move` request body. An unknown field is
+ * refused, so a misspelt `dry_run` can never start the real move.
+ */
+export type MoveVmRequest = {
+    /**
+     * Report what the move would do and change nothing.
+     */
+    dry_run?: boolean;
+    /**
+     * The `seen` of the dry run whose list the person was shown. A start that
+     * ends something is refused without it, and when the list has changed
+     * since. Going on with a move that has started needs none.
+     */
+    seen?: string | null;
+    /**
+     * Go on when the old host does not answer about its activity log. What
+     * that log still held about the VM and this server had not read, deletes
+     * included, is then lost for good. A log that can be read is read as
+     * ever, and a dry run ignores this.
+     */
+    skip_unread_activity?: boolean;
+    /**
+     * The host to move the VM to: a worker's `host_name`, or `local` for the
+     * control host.
+     */
+    to: string;
+};
+
+/**
+ * `POST /api/admin/vms/{name}/move` response: a finished move or, in a dry
+ * run, what one would do.
+ */
+export type MoveVmResponse = {
+    /**
+     * The VM's address on its new host. Absent in a dry run.
+     */
+    address?: string | null;
+    /**
+     * True when nothing was moved and this is only what a move would do.
+     */
+    dry_run: boolean;
+    ends?: null | MoveEnds;
+    /**
+     * The host the VM was on when its move began.
+     */
+    from: string;
+    /**
+     * The open invites on the VM's published ports, which the move ends.
+     * Only in a dry run; a port without one is left out.
+     */
+    open_invites?: Array<MoveOpenInvites> | null;
+    /**
+     * What the old host still has to remove of the VM, as a sentence. The VM
+     * can be used meanwhile, but not moved again. Absent when nothing is left
+     * to remove, and in a dry run.
+     */
+    still_owed?: string | null;
+    /**
+     * The last step of an earlier run of this move, which stopped there.
+     * Only in a dry run, and absent when no move of the VM is open.
+     */
+    stopped_after?: string | null;
+    to: string;
+    vm_name: string;
 };
 
 /**
@@ -2961,6 +3054,45 @@ export type OpenEnd = {
      * it is not known which VMs it is about: it may be any.
      */
     vm?: string | null;
+};
+
+/**
+ * One open move of a VM to another host, as `GET /api/admin/moves` lists it.
+ */
+export type OpenVmMove = {
+    /**
+     * The host the VM was on when its move began.
+     */
+    from: string;
+    /**
+     * Why the move stopped at this step. Absent when nothing has failed there.
+     */
+    last_error?: string | null;
+    /**
+     * The step the move is at: `checking`, `releasing`, `released`,
+     * `received`, `placed` or `pointed`.
+     */
+    phase: string;
+    /**
+     * Whether the move, or its cancelling, runs right now.
+     */
+    running: boolean;
+    /**
+     * When the move was started (RFC 3339, UTC).
+     */
+    since: string;
+    /**
+     * Who started it.
+     */
+    started_by: string;
+    to: string;
+    vm_id: string;
+    vm_name: string;
+    /**
+     * What an administrator can do about the move, as a sentence. Absent
+     * while it runs.
+     */
+    what_to_do?: string | null;
 };
 
 /**
@@ -4337,9 +4469,11 @@ export type SharedVmSummary = {
     owner: string;
     state: VmState;
     /**
-     * What a person should know about how the VM was stopped, in sentences
-     * (its power was cut before it had finished shutting down). Absent when
-     * there is nothing to say and from older servers.
+     * What a person should know about how the VM stopped, as one or more sentences
+     * to read: why Cove itself stopped it when nobody asked for the stop (for
+     * example, the program that serves the VM's disk failed), or that its power was
+     * cut before it had finished shutting down. Sent only for a stopped VM, and only
+     * when there is something to say; absent otherwise and from older servers.
      */
     stopped_because?: string | null;
 };
@@ -5336,7 +5470,7 @@ export type VmBadRequestResponse = ApiError | InvalidVmNameBody;
  * how long is left. `code` is `vm_name_taken`.
  * - A **state conflict** — `source` is not `Running`/`Paused`, or the
  * checkpoint cannot be cloned — returns the ordinary `ApiError` envelope.
- * `code` is `invalid_state_transition`.
+ * `code` is `invalid_state_transition` or `vm_moving`.
  * - A **capacity or quota denial** returns a `DenyReason`, carrying the
  * numbers behind the refusal so a caller can retry smaller or wait.
  *
@@ -5602,9 +5736,11 @@ export type VmDetail = {
     permissions?: Array<string>;
     state: VmState;
     /**
-     * What a person should know about how the VM was stopped, in sentences
-     * (its power was cut before it had finished shutting down). Absent when
-     * there is nothing to say and from older servers.
+     * What a person should know about how the VM stopped, as one or more sentences
+     * to read: why Cove itself stopped it when nobody asked for the stop (for
+     * example, the program that serves the VM's disk failed), or that its power was
+     * cut before it had finished shutting down. Sent only for a stopped VM, and only
+     * when there is something to say; absent otherwise and from older servers.
      */
     stopped_because?: string | null;
     tags?: {
@@ -5722,7 +5858,7 @@ export type VmReach = 'yours' | 'shared' | 'team' | 'unknown';
  * how long is left. `code` is `vm_name_taken`.
  * - A **state conflict** — the VM is being created or deleted, or another
  * operation or an earlier rename of it is still running — returns the
- * ordinary `ApiError` envelope. `code` is `invalid_state_transition`.
+ * ordinary `ApiError` envelope. `code` is `invalid_state_transition` or `vm_moving`.
  */
 export type VmRenameConflictResponse = VmNameTakenBody | ApiError;
 
@@ -5893,9 +6029,11 @@ export type VmSummary = {
     share_count?: number;
     state: VmState;
     /**
-     * What a person should know about how the VM was stopped, in sentences
-     * (its power was cut before it had finished shutting down). Absent when
-     * there is nothing to say and from older servers.
+     * What a person should know about how the VM stopped, as one or more sentences
+     * to read: why Cove itself stopped it when nobody asked for the stop (for
+     * example, the program that serves the VM's disk failed), or that its power was
+     * cut before it had finished shutting down. Sent only for a stopped VM, and only
+     * when there is something to say; absent otherwise and from older servers.
      */
     stopped_because?: string | null;
     /**
@@ -6537,6 +6675,45 @@ export type GetHostStateResponses = {
 };
 
 export type GetHostStateResponse = GetHostStateResponses[keyof GetHostStateResponses];
+
+export type ListVmMovesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/admin/moves';
+};
+
+export type ListVmMovesErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     */
+    401: ApiError;
+    /**
+     * Caller is not an administrator. Two producers answer this status and both send the same `ApiError` shape: the operation's own gate answers `{code: "admin_required"}`; the bearer listener's authorization layer answers `{code: "scope_denied", required}` before the operation runs — see this document's top-level error conventions.
+     */
+    403: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type ListVmMovesError = ListVmMovesErrors[keyof ListVmMovesErrors];
+
+export type ListVmMovesResponses = {
+    /**
+     * Every open move, the oldest first.
+     */
+    200: Array<OpenVmMove>;
+};
+
+export type ListVmMovesResponse = ListVmMovesResponses[keyof ListVmMovesResponses];
 
 export type ListProjectMembersData = {
     body?: never;
@@ -7827,6 +8004,133 @@ export type BulkStopVmsResponses = {
 };
 
 export type BulkStopVmsResponse = BulkStopVmsResponses[keyof BulkStopVmsResponses];
+
+export type CancelVmMoveData = {
+    body?: never;
+    path: {
+        /**
+         * The VM's name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/admin/vms/{name}/move';
+};
+
+export type CancelVmMoveErrors = {
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     *
+     * This operation is **sudo-gated**: on the daemon socket and the bastion-fronted listener it also answers 401 `sudo_required` when the caller's interactive login is older than the re-auth window, with `reauth_window_secs` on the body and `WWW-Authenticate: cove-reauth realm="sudo"` on the response. The two answer with different bodies, so the schema is a union of both. Bearer-key callers on the external listener are exempt from the gate and never see the second shape.
+     */
+    401: SensitiveOpUnauthorizedResponse;
+    /**
+     * Caller is not an administrator, or asks from a session that cannot show a recent sign-in. Three producers answer this status and all send the same `ApiError` shape: the operation's own gate answers `{code: "admin_required"}`; the bearer listener's authorization layer answers `{code: "scope_denied", required}` before the operation runs — see this document's top-level error conventions; the sign-in check answers `{code: "ticket_required"}` to the Cove shell over SSH and the web UI, for an administrator too: run `cove admin move` on your own computer instead.
+     */
+    403: ApiError;
+    /**
+     * No VM of that name.
+     */
+    404: ApiError;
+    /**
+     * Another operation on the VM, its move included, is running.
+     */
+    409: ApiError;
+    /**
+     * The VM has no open move, or its move is past the point where it can be cancelled.
+     */
+    422: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+};
+
+export type CancelVmMoveError = CancelVmMoveErrors[keyof CancelVmMoveErrors];
+
+export type CancelVmMoveResponses = {
+    /**
+     * The move is cancelled.
+     */
+    204: void;
+};
+
+export type CancelVmMoveResponse = CancelVmMoveResponses[keyof CancelVmMoveResponses];
+
+export type MoveVmData = {
+    /**
+     * `to` is required; `dry_run` and `skip_unread_activity` default to false.
+     */
+    body: MoveVmRequest;
+    path: {
+        /**
+         * The VM's name.
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/admin/vms/{name}/move';
+};
+
+export type MoveVmErrors = {
+    /**
+     * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
+     */
+    400: ApiError;
+    /**
+     * No usable credential. The bearer listener answers this before the operation runs when the `Authorization` header is missing (`credential_missing`), unparseable or unknown (`credential_invalid`), or past its expiry (`credential_expired`); other listeners answer it when the request carries no resolvable identity (`identity_missing`).
+     *
+     * This operation is **sudo-gated**: on the daemon socket and the bastion-fronted listener it also answers 401 `sudo_required` when the caller's interactive login is older than the re-auth window, with `reauth_window_secs` on the body and `WWW-Authenticate: cove-reauth realm="sudo"` on the response. The two answer with different bodies, so the schema is a union of both. Bearer-key callers on the external listener are exempt from the gate and never see the second shape.
+     */
+    401: SensitiveOpUnauthorizedResponse;
+    /**
+     * Caller is not an administrator, or asks from a session that cannot show a recent sign-in. Three producers answer this status and all send the same `ApiError` shape: the operation's own gate answers `{code: "admin_required"}`; the bearer listener's authorization layer answers `{code: "scope_denied", required}` before the operation runs — see this document's top-level error conventions; the sign-in check answers `{code: "ticket_required"}` to the Cove shell over SSH and the web UI, for an administrator too: run `cove admin move` on your own computer instead.
+     */
+    403: ApiError;
+    /**
+     * No VM of that name.
+     */
+    404: ApiError;
+    /**
+     * Another operation on the VM is running, or a move of it to another host is open. Code `disk_upload_pending`: the VM's last data is still being sent to the bucket; nothing changed, and the same request works once that is done. Codes `ends_not_seen` and `ends_changed`: the move ends things the request's `seen` does not name; nothing changed. Code `ends_not_confirmed`: the move waits until what it ended is confirmed; the same request goes on with it.
+     */
+    409: ApiError;
+    /**
+     * The VM cannot be moved there; the message says why. Nothing changed, and the VM can be started where it is.
+     */
+    422: ApiError;
+    /**
+     * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
+     *
+     * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
+     */
+    426: CliTooOldBody;
+    /**
+     * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
+     */
+    429: ApiError;
+    /**
+     * The move stopped. The message names the last step it finished; the same request goes on from there. Code `feature_disabled`: this version of cove can't move VMs yet; nothing changed, and asking again does not help.
+     */
+    503: ApiError;
+};
+
+export type MoveVmError = MoveVmErrors[keyof MoveVmErrors];
+
+export type MoveVmResponses = {
+    /**
+     * The VM is on its new host (or, in a dry run, what a move would do).
+     */
+    200: MoveVmResponse;
+};
+
+export type MoveVmResponse2 = MoveVmResponses[keyof MoveVmResponses];
 
 export type ListApiKeysData = {
     body?: never;
@@ -14663,6 +14967,10 @@ export type ImportVmSecretsErrors = {
      */
     404: ApiError;
     /**
+     * The VM is being moved to another server, which an administrator finishes or cancels (`vm_moving`). Nothing was stored.
+     */
+    409: ApiError;
+    /**
      * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
      *
      * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
@@ -14786,6 +15094,10 @@ export type SetVmSecretErrors = {
      */
     404: ApiError;
     /**
+     * The VM is being moved to another server, which an administrator finishes or cancels (`vm_moving`). Nothing was stored.
+     */
+    409: ApiError;
+    /**
      * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
      *
      * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
@@ -14852,6 +15164,10 @@ export type RotateVmSecretErrors = {
      * No such VM, or not visible to the caller.
      */
     404: ApiError;
+    /**
+     * The VM is being moved to another server, which an administrator finishes or cancels (`vm_moving`). Nothing was stored.
+     */
+    409: ApiError;
     /**
      * The client declared an API version this server no longer serves. `min_cli_version` names the oldest cove-cli release that speaks it; `cove-cli` matches the `CLI_TOO_OLD` code verbatim to trigger its own self-update, which is why that spelling is exempt from the snake_case convention the rest of the catalogue follows.
      *
@@ -15280,7 +15596,7 @@ export type SetVmTagErrors = {
      */
     404: ApiError;
     /**
-     * The VM already carries the maximum of 50 distinct tag keys.
+     * The VM already carries the maximum of 50 distinct tag keys; or the VM is being moved to another server, which an administrator finishes or cancels, and a `project` tag could bring a project's secrets there (`vm_moving`).
      */
     409: ApiError;
     /**

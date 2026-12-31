@@ -24,6 +24,9 @@ import type {
   OffboardUserReport,
   OffboardUserRequest,
   ProjectMember,
+  MoveVmRequest,
+  MoveVmResponse,
+  OpenVmMove,
   PurgeUserReport,
   PurgeUserRequest,
   RestoreVmsRequest,
@@ -557,6 +560,58 @@ export class AdminResource {
       apiPath`/api/admin/users/${username}/purge`,
       { ...overrides, body },
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // Moving a VM to another host
+  // -------------------------------------------------------------------------
+
+  /**
+   * Move a stopped VM whose disk is in the bucket to another host (`to`: a
+   * worker's `host_name`, or `local` for the control host), or go on with its
+   * move there that stopped. A session needs a recent sign-in, for a dry run
+   * too; of all API keys only an administrator's admin key runs this, any other
+   * gets 401 `sudo_required` (`AuthenticationError`). Send `dry_run: true` first: it answers the open
+   * invites the move ends (`open_invites`) and what else it ends (`ends`), and
+   * changes nothing. Show that list to the person, and start the move with the
+   * `seen` of `ends`. A move can take minutes, so raise `timeoutMs`; a client
+   * that goes away does not stop it. Scope: `admin:fleet:write`. 403 not an
+   * administrator; 404 means absent or not yours; 409 another operation on the
+   * VM is running, or its move to another host is open; 409 `ends_not_seen` or
+   * `ends_changed` the move ends something and `seen` is missing or out of
+   * date, so nothing changed: ask for a new dry run; 409 `disk_upload_pending`
+   * or `ends_not_confirmed` it cannot go on yet, and the same call later does;
+   * 422 it cannot be moved, and nothing changed; 503 the move stopped, and the
+   * same call goes on with it.
+   */
+  moveVm(
+    name: string,
+    req: MoveVmRequest,
+    overrides: RequestOverrides = {},
+  ): Promise<MoveVmResponse> {
+    return this.http.request<MoveVmResponse>("POST", apiPath`/api/admin/vms/${name}/move`, {
+      ...overrides,
+      body: req,
+    });
+  }
+
+  /**
+   * End a VM's open move while nothing has changed on either host. Needs a
+   * recent sign-in or an administrator's admin key, as {@link moveVm}. Scope:
+   * `admin:fleet:write`. 403 not an administrator; 404 means absent or not
+   * yours; 409 another operation on the VM is running; 422 it has no open
+   * move, or the move can only be finished.
+   */
+  cancelVmMove(name: string, overrides: RequestOverrides = {}): Promise<void> {
+    return this.http.request<void>("DELETE", apiPath`/api/admin/vms/${name}/move`, overrides);
+  }
+
+  /**
+   * The moves of VMs between hosts that are neither finished nor cancelled,
+   * the oldest first. Scope: `admin:vms:read`. 403 not an administrator.
+   */
+  listVmMoves(overrides: RequestOverrides = {}): Promise<OpenVmMove[]> {
+    return this.http.request<OpenVmMove[]>("GET", apiPath`/api/admin/moves`, overrides);
   }
 
   // -------------------------------------------------------------------------

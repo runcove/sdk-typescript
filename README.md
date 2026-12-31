@@ -774,7 +774,7 @@ Every admin operation is served on the external API listener of every host.
 
 | Area | Methods |
 |---|---|
-| Fleet | `updateAutoPauseTimeouts`, `drainHost`, `getHostState`, `updateVmAgents`, `bulkStopVms`, `bulkDeleteVms` |
+| Fleet | `updateAutoPauseTimeouts`, `drainHost`, `getHostState`, `updateVmAgents`, `bulkStopVms`, `bulkDeleteVms`, `moveVm`, `cancelVmMove`, `listVmMoves` |
 | Projects | `listProjectMembers`, `createProjectMember`, `deleteProjectMember` |
 | Quotas | `getQuotaDefaults`, `getUserQuotaOverride`, `updateUserQuotaOverride`, `deleteUserQuotaOverride`, `createQuotaBypass`, `getTeamQuotaOverride`, `updateTeamQuotaOverride`, `deleteTeamQuotaOverride` |
 | Users | `listAllUsers`, `getUser`, `revokeUserSessions`, `offboardUser`, `enableUser`, `purgeUser` |

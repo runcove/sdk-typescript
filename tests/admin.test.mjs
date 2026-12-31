@@ -344,6 +344,34 @@ test("admin.purgeUser posts an explicit dry_run to /api/admin/users/{username}/p
   assert.equal(none.calls.length, 0);
 });
 
+test("admin.moveVm and admin.cancelVmMove send POST and DELETE to /api/admin/vms/{name}/move", async () => {
+  const moved = {
+    dry_run: false,
+    vm_name: "a b",
+    from: "local",
+    to: "w1",
+    address: "10.200.0.5",
+  };
+  const move = fakeFetch(json(moved));
+  const out = await makeClient(move.impl).admin.moveVm("a b", { to: "w1", dry_run: false, seen: "s1" });
+  assert.equal(move.calls[0].init.method, "POST");
+  assert.equal(pathOf(move.calls[0]), "/api/admin/vms/a%20b/move");
+  assert.deepEqual(JSON.parse(move.calls[0].init.body), { to: "w1", dry_run: false, seen: "s1" });
+  assert.deepEqual(out, moved);
+
+  const cancel = fakeFetch(empty());
+  await makeClient(cancel.impl).admin.cancelVmMove("a b");
+  assert.equal(cancel.calls[0].init.method, "DELETE");
+  assert.equal(pathOf(cancel.calls[0]), "/api/admin/vms/a%20b/move");
+});
+
+test("admin.listVmMoves sends GET to /api/admin/moves", async () => {
+  const list = fakeFetch(json([]));
+  assert.deepEqual(await makeClient(list.impl).admin.listVmMoves(), []);
+  assert.equal(list.calls[0].init.method, "GET");
+  assert.equal(pathOf(list.calls[0]), "/api/admin/moves");
+});
+
 // What a stored user name becomes on the wire for offboard, enable and purge: one
 // percent-encoded segment; a dot or empty name is refused before anything is sent. This is
 // the rule the CLI's client applies to the same three verbs.
