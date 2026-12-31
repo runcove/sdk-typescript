@@ -4365,7 +4365,12 @@ export type SetPublicRequest = {
  * decoder maps these into the `cove-protocol` enums.
  */
 export type SetSecretRequest = {
-    exposure?: string;
+    /**
+     * `file`, `fifo` or `env`. Left out, a set of a VM's secret keeps the
+     * exposure (and `target_unit`) the secret has; a new secret, a rotate and
+     * a set of a user's, team's or project's secret make it a file.
+     */
+    exposure?: string | null;
     lifetime?: string;
     setup_tag?: string | null;
     target_unit?: string | null;
@@ -15099,7 +15104,7 @@ export type SetVmSecretData = {
 
 export type SetVmSecretErrors = {
     /**
-     * Malformed `value_b64`/`exposure`/`lifetime`, `lifetime` `setup_only` without a non-empty `setup_tag`, or an invalid secret name.
+     * Malformed `value_b64`/`exposure`/`lifetime`, `lifetime` `setup_only` without a non-empty `setup_tag`, an invalid secret name, or no `exposure` for a secret whose stored `target_unit` is not allowed any more (`field: exposure`).
      *
      * The request could not be decoded: a JSON body that is not valid JSON, is sent without `Content-Type: application/json`, or has a field of the wrong type or an unknown enum value; or a query or path parameter of the wrong type, or a path segment whose percent-encoding is not UTF-8 (such as `%FF`). Answered with code `validation_failed` — never 415 or 422 — with the decoder's description in `message` and, where there is one, the offending field in `field` (a dotted path for a nested body field, such as `auto_pause_policy.type`).
      */
@@ -15133,7 +15138,7 @@ export type SetVmSecretErrors = {
      */
     429: ApiError;
     /**
-     * Secrets injection is disabled on this host, or the change was stored or removed but not confirmed on every VM: a 503 does not mean nothing changed.
+     * Secrets injection is disabled on this host. A push that fails after the value was stored is a 204 that says so in its header, never a 503.
      */
     503: ApiError;
 };
@@ -15142,7 +15147,7 @@ export type SetVmSecretError = SetVmSecretErrors[keyof SetVmSecretErrors];
 
 export type SetVmSecretResponses = {
     /**
-     * Set. No body.
+     * Stored. No body.
      */
     204: void;
 };
