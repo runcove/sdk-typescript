@@ -14204,7 +14204,7 @@ export type AcceptVmOwnerOfferErrors = {
      */
     404: ApiError;
     /**
-     * The VM's owner, team or offer changed while it was being accepted; read it and try again. Also while secrets are being delivered to the VM, a command with secrets runs in it, it has not answered a delivery, or it is still being created; nothing has changed then, try again in a minute.
+     * The VM's owner, team or offer changed while it was being accepted; read it and try again. Also while secrets are being delivered to the VM, a command with secrets runs in it, it has not answered a delivery, a checkpoint of it is being made, it is being resized, its expiry, tags or auto-pause are being changed, or it is still being created; nothing has changed then, try again in a minute.
      */
     409: ApiError;
     /**
