@@ -1930,6 +1930,15 @@ export type HealthResponse = {
      * from servers that predate the field.
      */
     oci_refused?: string | null;
+    /**
+     * Set while cove's own memory can be swapped out, some of it is in swap
+     * already, or cove cannot tell. Says which, and the step that fixes it. A
+     * VM that runs in cove's own group is named here too: cove's memory is
+     * still kept out of swap then, but that VM gives back less memory when it
+     * is paused. `status` stays `ok`. Absent otherwise, on a Mac, and from
+     * servers that predate the field.
+     */
+    own_memory_swap?: string | null;
     pool_available: number;
     server_version?: string;
     status: string;
