@@ -5697,6 +5697,12 @@ export type VmDetail = {
     disk_format?: DiskFormat;
     disk_size_gb: number;
     /**
+     * While the VM is starting and its disk is not on its server yet: about
+     * how many bytes that start fetches first. Absent otherwise, when the
+     * server does not know, and from older servers.
+     */
+    fetching_disk_bytes?: number | null;
+    /**
      * The host the VM is recorded on: `local` for the control host's own
      * core, else the worker's name. Only an administrator's read carries it,
      * and that of an account the server's administrator has listed in `[auth]
