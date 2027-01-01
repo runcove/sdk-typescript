@@ -14204,7 +14204,7 @@ export type AcceptVmOwnerOfferErrors = {
      */
     404: ApiError;
     /**
-     * The VM's owner, team or offer changed while it was being accepted; read it and try again.
+     * The VM's owner, team or offer changed while it was being accepted; read it and try again. Also while secrets are being delivered to the VM, a command with secrets runs in it, it has not answered a delivery, or it is still being created; nothing has changed then, try again in a minute.
      */
     409: ApiError;
     /**
@@ -15936,7 +15936,7 @@ export type WakeVmErrors = {
      */
     403: VmWakeForbiddenResponse;
     /**
-     * `name` or `checkpoint_id` not found, or not visible to the caller (404-over-403: an existing checkpoint the caller does not own returns the same body as a missing one).
+     * `name` or `checkpoint_id` not found, or not visible to the caller (404-over-403: an existing checkpoint the caller does not own returns the same body as a missing one). Naming a `checkpoint_id` takes `vm.snapshot` on the VM; without it, the answer is that `name` was not found.
      */
     404: ApiError;
     /**
