@@ -3551,7 +3551,7 @@ export type QuotaChoice = {
      */
     full: boolean;
     /**
-     * What is left of each figure: "vCPUs 6 · RAM 12 GB · disk 50 GB · VMs 2 left".
+     * What is left of each figure: "6 vCPUs, 12 GiB RAM, 50 GB disk, 2 VMs left".
      */
     left: string;
     /**
@@ -4501,6 +4501,7 @@ export type SharedVmSummary = {
      */
     max_life_expires_in_secs?: number | null;
     name: string;
+    on_stop?: null | DeleteAfterStop;
     /**
      * Owner username — always populated for this endpoint (every row here
      * is, by definition, a VM the caller does not own).
@@ -6052,6 +6053,7 @@ export type VmSummary = {
      * as false.
      */
     network_policy_needs_restart?: boolean;
+    on_stop?: null | DeleteAfterStop;
     /**
      * Where the VM came from (how it was made). Reserved for team-owned
      * VMs, which fill it in a later release; always absent for now.
