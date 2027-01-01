@@ -5541,7 +5541,7 @@ export type VmConflictResponse = ApiError | DenyReason;
  * [`VmExpiryForbiddenResponse`]).
  *
  * - **`scope_denied`** — [`ScopeDeniedBody`](crate::middleware::bearer_auth::ScopeDeniedBody):
- * the key lacks `vms:write`; `required` names the scope. The bearer
+ * the key lacks `vms:exec`; `required` names the scope. The bearer
  * listener answers it before the operation runs.
  * - **`vm_access_denied`**, **`user_disabled`** — the ordinary `ApiError`
  * envelope: the VM sleeps and the caller may not wake it.
@@ -12846,7 +12846,7 @@ export type ConnectVmErrors = {
      */
     401: ApiError;
     /**
-     * `scope_denied` (`ScopeDeniedBody`, with `required: "vms:write"`) before the operation runs when the key lacks `vms:write`. The operation answers `vm_access_denied` (`ApiError`) when the VM is hibernated and the caller may connect to it but not start and stop it, and `user_disabled` (`ApiError`) when the VM is paused or hibernated and its owner is disabled.
+     * `scope_denied` (`ScopeDeniedBody`, with `required: "vms:exec"`) before the operation runs when the key lacks `vms:exec`. The operation answers `vm_access_denied` (`ApiError`) when the VM is hibernated and the caller may connect to it but not start and stop it, and `user_disabled` (`ApiError`) when the VM is paused or hibernated and its owner is disabled.
      */
     403: VmConnectForbiddenResponse;
     /**

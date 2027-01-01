@@ -13,8 +13,8 @@ import type {
 /**
  * `client.teams` — teams and their rosters.
  *
- * Listing every team needs `teams:read` and, over an API key, an admin key of
- * an administrator; signed-in sessions are unchanged. A member reads their own
+ * `list` gives the caller's own teams, and every team to an administrator
+ * (over an API key: to an admin key of one). A member reads their own
  * team's roster with `listMembers`. Changing a team or its roster needs an
  * administrator and `teams:write`. A 404 means absent
  * or not yours; the SDK never turns it into "forbidden".
@@ -25,10 +25,12 @@ export class TeamsResource {
   constructor(private readonly http: CoveHttp) {}
 
   /**
-   * Every team, with its member count. Scope: `teams:read`; over an API key
-   * this full listing also needs an admin key (`cove key create --admin`) of
-   * an administrator, and any other key gets 403 `admin_required`. Sessions
-   * are unchanged. `created_by` is present only for an administrator.
+   * The caller's teams, each with its member count and the caller's own
+   * `role` in it. Scope: `teams:read`. An administrator gets every team; over
+   * an API key that takes an admin key (`cove key create --admin`) of an
+   * administrator. Any other key of a person gets the teams that person is
+   * in. A team key, a service key and a connected app get 403
+   * `admin_required`. `created_by` is present only for an administrator.
    */
   list(overrides: RequestOverrides = {}): Promise<TeamSummary[]> {
     return this.http.request<TeamSummary[]>("GET", apiPath`/api/teams`, overrides);

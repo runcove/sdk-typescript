@@ -803,9 +803,10 @@ result, not an error.
 
 `client.teams` manages teams and their rosters: `list`, `create`, `delete`,
 `listMembers`, `createMember`, `deleteMember`, `vms` (one page of the team's VMs with
-its quota: `vms:read`, a member or an administrator). Listing every team needs
-`teams:read` and, over an API key, an admin key (`cove key create --admin`) of
-an administrator; signed-in sessions are unchanged. Only an administrator sees
+its quota: `vms:read`, a member or an administrator). `list` needs
+`teams:read` and gives the caller's own teams; an administrator gets every team,
+over an API key with an admin key (`cove key create --admin`). A team key, a
+service key and a connected app get 403 `admin_required`. Only an administrator sees
 a team's `created_by` or a member's `added_by`. A member reads their own team's roster with
 `listMembers`. Changing a team or its roster needs an administrator and
 `teams:write`.

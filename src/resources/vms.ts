@@ -428,7 +428,7 @@ export class VmsResource {
     });
   }
 
-  /** Mint an SSH connection ticket. Scope: `vms:write`. */
+  /** Mint an SSH connection ticket. Scope: `vms:exec`, as the ticket opens a shell. */
   connect(name: string, overrides: RequestOverrides = {}): Promise<ConnectionInfo> {
     return this.http.request<ConnectionInfo>(
       "POST",
