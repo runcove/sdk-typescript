@@ -66,14 +66,15 @@ export class MetaResource {
 
   /**
    * What the caller, a person, may choose for a new VM of this size: the
-   * quotas they can charge, their own first, each with what is left and, where
-   * the create would be refused, why; the expiries; the auto-pauses. It only
-   * reads, and the create decides again. What is left out counts as at the
-   * create. No scope beyond a valid bearer token; a team's admins are named
-   * only to a key with `teams:read`. A team key and a service key have nothing
+   * size it would get; the quotas they can charge, their own first, each with
+   * what is in use and its limits and, where the create would be refused, why;
+   * the expiries; the auto-pauses. It only reads, and the create decides again.
+   * What is left out counts as at the create. No scope beyond a valid bearer
+   * token; a team's admins are named only to a key with `teams:read`. A team key and a service key have nothing
    * to choose and get `validation_failed`; an agent's sign-in and a CI sign-in
    * get `resource_not_found`.
-   * Served from API version 18; an older server answers 404.
+   * Served from API version 18; an older server answers 404. `disk_gb`, `size`
+   * and `figures` need 21: an older server answers 400 to `disk_gb`.
    */
   createOptions(
     params: CreateOptionsParams = {},
@@ -81,7 +82,7 @@ export class MetaResource {
   ): Promise<CreateOptions> {
     return this.http.request<CreateOptions>("GET", apiPath`/api/me/create-options`, {
       ...overrides,
-      query: { image: params.image, cpus: params.cpus, memory_mb: params.memory_mb },
+      query: { image: params.image, cpus: params.cpus, memory_mb: params.memory_mb, disk_gb: params.disk_gb },
     });
   }
 

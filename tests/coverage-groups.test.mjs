@@ -187,12 +187,12 @@ test("meta.createOptions asks /api/me/create-options for the size given, and for
   };
   const { calls, impl } = fakeFetch(json(options));
   const meta = makeClient(impl).meta;
-  assert.deepEqual(await meta.createOptions({ image: "debian", memory_mb: 2048 }), options);
+  assert.deepEqual(await meta.createOptions({ image: "debian", memory_mb: 2048, disk_gb: 80 }), options);
   assert.equal(calls[0].init.method, "GET");
   assert.equal(pathOf(calls[0]), "/api/me/create-options");
   assert.deepEqual(
     [...new URL(calls[0].url).searchParams],
-    [["image", "debian"], ["memory_mb", "2048"]],
+    [["image", "debian"], ["memory_mb", "2048"], ["disk_gb", "80"]],
   );
   await meta.createOptions();
   assert.equal(new URL(calls[1].url).search, "");

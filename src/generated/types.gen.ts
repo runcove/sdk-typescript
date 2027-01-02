@@ -1261,6 +1261,7 @@ export type CreateOptions = {
      * images it lists.
      */
     registry_images: boolean;
+    size?: null | VmSize;
     /**
      * What there is to say about the start of a VM whatever its image is: on
      * a Mac, how long it takes. Missing elsewhere.
@@ -3563,6 +3564,7 @@ export type QuotaChoice = {
      * What the person can do about a full quota.
      */
     advice?: string | null;
+    figures?: null | QuotaFigures;
     /**
      * What `cove new` takes for this quota: "--team eng"; empty for the
      * caller's own.
@@ -3591,6 +3593,31 @@ export type QuotaChoice = {
      * the choice; missing when a VM of the size asked about is let through.
      */
     waits?: string | null;
+};
+
+/**
+ * One figure of a quota.
+ */
+export type QuotaFigure = {
+    /**
+     * Missing when there is no limit.
+     */
+    limit?: number | null;
+    /**
+     * In use now, without the VM asked about. It can be more than `limit`.
+     */
+    used: number;
+};
+
+/**
+ * What is in use of a quota, each figure with its limit: memory in MiB, disk
+ * in GB.
+ */
+export type QuotaFigures = {
+    disk_gb: QuotaFigure;
+    memory_mb: QuotaFigure;
+    vcpus: QuotaFigure;
+    vm_count: QuotaFigure;
 };
 
 /**
@@ -5952,6 +5979,21 @@ export type VmSelfToken = {
      * A token is live now: the VM is up and it was pushed to it.
      */
     live: boolean;
+};
+
+/**
+ * The size of a VM.
+ */
+export type VmSize = {
+    /**
+     * In GB.
+     */
+    disk_gb: number;
+    /**
+     * In MiB.
+     */
+    memory_mb: number;
+    vcpus: number;
 };
 
 /**
@@ -9507,6 +9549,10 @@ export type GetCreateOptionsData = {
          * Memory in MiB.
          */
         memory_mb?: number;
+        /**
+         * Disk in GB.
+         */
+        disk_gb?: number;
     };
     url: '/api/me/create-options';
 };
