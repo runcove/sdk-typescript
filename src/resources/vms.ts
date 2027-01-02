@@ -711,8 +711,9 @@ export class VmsResource {
    * The pending offer of a VM, and `who_keeps_access`: everyone who can still
    * SSH into it or run commands in it once the recipient owns it: all of them
    * will be able to read the recipient's own secrets and those of all their
-   * teams. `leaves_project` says whether the VM would leave a project.
-   * Scope: `access:read`; the offerer side and the recipient may read it.
+   * teams. `leaves_project` says whether the VM would leave a project; only
+   * the recipient is told.
+   * Scope: `access:read`; the offerer side and the recipient may read the offer.
    * 404 absent, not yours, or no pending offer.
    */
   getOwnerOffer(name: string, overrides: RequestOverrides = {}): Promise<OwnerOfferDetailDto> {

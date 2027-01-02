@@ -3188,17 +3188,18 @@ export type OwnerAcceptDto = {
 };
 
 /**
- * What `GET /api/vms/{name}/owner-offer` answers for the recipient: the
- * offer, and who still reaches the VM once it is theirs, so they know who
- * will be able to read their own secrets and those of all their teams.
+ * What `GET /api/vms/{name}/owner-offer` answers: the offer, and who still
+ * reaches the VM once it is the recipient's, so they know who will be able to
+ * read their own secrets and those of all their teams.
  */
 export type OwnerOfferDetailDto = {
     /**
      * Whether the VM leaves its project with the transfer, as things stand
      * now: it has a `project` tag, and the owner and the recipient are not
-     * both members of that project.
+     * both members of that project. Only the recipient is told; the field is
+     * missing for anyone else, since it says who is in the project.
      */
-    leaves_project?: boolean;
+    leaves_project?: boolean | null;
     offer: OwnerOfferDto;
     /**
      * Everyone who would still reach the VM after the transfer.
