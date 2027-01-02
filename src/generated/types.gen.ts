@@ -824,6 +824,13 @@ export type BuildInfo = {
     commit: string;
     name: string;
     protocol_version?: number | null;
+    /**
+     * The number of the cove release this binary belongs to (the product
+     * version, as `cove --version` prints it); `version` is the program's
+     * own. Absent from a program that is not told its release, and from
+     * servers that predate the field.
+     */
+    release?: string | null;
     version: string;
 };
 
