@@ -3140,6 +3140,12 @@ export type OpenVmMove = {
  * The outcome of accepting an offer.
  */
 export type OwnerAcceptDto = {
+    /**
+     * Whether the VM left its project with the transfer: its `project` tag
+     * was taken off, because the previous and the new owner are not both
+     * members of that project.
+     */
+    left_project?: boolean;
     new_owner: string;
     previous_owner: string;
     /**
@@ -3183,6 +3189,12 @@ export type OwnerAcceptDto = {
  * will be able to read their own secrets and those of all their teams.
  */
 export type OwnerOfferDetailDto = {
+    /**
+     * Whether the VM leaves its project with the transfer, as things stand
+     * now: it has a `project` tag, and the owner and the recipient are not
+     * both members of that project.
+     */
+    leaves_project?: boolean;
     offer: OwnerOfferDto;
     /**
      * Everyone who would still reach the VM after the transfer.
@@ -9459,6 +9471,10 @@ export type RevokeMyConnectedAppErrors = {
      * A release that removes wire spellings refuses every older client, since accepting one would let its request through and then answer in shapes it cannot parse; a release that only adds, as API version 6 does, still serves a client one version back. On the bearer-authenticated listener the refusal fires only when the client actually declares a version — an unversioned caller (CI, `curl`) is not part of the negotiation and passes.
      */
     426: CliTooOldBody;
+    /**
+     * Revoked, but a ticket of it could not be deleted at the gateway yet (`detail` is `sign_out_unfinished`): retry. A 404 then says that nothing is left to end.
+     */
+    503: ApiError;
 };
 
 export type RevokeMyConnectedAppError = RevokeMyConnectedAppErrors[keyof RevokeMyConnectedAppErrors];
@@ -10032,7 +10048,7 @@ export type RevokeAllMySignInsErrors = {
      */
     426: CliTooOldBody;
     /**
-     * Revoked, but not every ticket could be deleted at the gateway yet: retry.
+     * Revoked, but not every ticket could be deleted at the gateway yet (`detail` is `sign_out_unfinished`): retry.
      */
     503: ApiError;
 };
@@ -10076,7 +10092,7 @@ export type RevokeMySignInErrors = {
      */
     426: CliTooOldBody;
     /**
-     * Revoked, but a ticket of it could not be deleted at the gateway yet: retry.
+     * Revoked, but a ticket of it could not be deleted at the gateway yet (`detail` is `sign_out_unfinished`): retry. A 404 then says that nothing is left to end.
      */
     503: ApiError;
 };

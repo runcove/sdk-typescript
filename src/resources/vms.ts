@@ -711,7 +711,7 @@ export class VmsResource {
    * The pending offer of a VM, and `who_keeps_access`: everyone who can still
    * SSH into it or run commands in it once the recipient owns it: all of them
    * will be able to read the recipient's own secrets and those of all their
-   * teams.
+   * teams. `leaves_project` says whether the VM would leave a project.
    * Scope: `access:read`; the offerer side and the recipient may read it.
    * 404 absent, not yours, or no pending offer.
    */
@@ -744,6 +744,7 @@ export class VmsResource {
    * owner's may still be in the VM (`previous_owner_may_remain`) or the
    * caller's aren't all delivered yet (`new_owner_incomplete`), and
    * `who_keeps_access` lists everyone who can still SSH or exec into the VM.
+   * `left_project` says whether the VM left a project.
    * 404 absent, no pending offer or it lapsed, or the caller may not accept
    * it; 409 the owner, team or offer changed meanwhile: read it and retry.
    */
