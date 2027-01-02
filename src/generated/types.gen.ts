@@ -97,7 +97,9 @@ export type AdminBulkVmTarget = {
      * background) / `"already_being_deleted"` (bulk delete only: another
      * delete, a single one or another bulk delete still running, owns the
      * VM or finished it first, so this call left it alone; it is not
-     * counted in `attempted`).
+     * counted in `attempted`) / `"owner_changed"` (with any scope but
+     * `all`: the VM was given to somebody else meanwhile, so it was left alone;
+     * it is not counted in `attempted`, and `error` says whose it is now).
      */
     result: string;
     state_before: VmState;
@@ -2921,7 +2923,8 @@ export type OffboardUserRequest = {
  */
 export type OffboardVm = {
     /**
-     * Why the stop failed, when `outcome` is `failed`.
+     * Why the stop failed, when `outcome` is `failed`, or whose the VM is now,
+     * when it is `owner_changed`.
      */
     error?: string | null;
     outcome: OffboardVmOutcome;
@@ -2933,10 +2936,10 @@ export type OffboardVm = {
 
 /**
  * What happened to one VM the user owns. The server sends only `stopped`,
- * `already_stopped` or `failed`. It never sends `unknown`: that is how a
+ * `already_stopped`, `owner_changed` or `failed`. It never sends `unknown`: that is how a
  * client reads an outcome newer than itself, and it counts as a failure.
  */
-export type OffboardVmOutcome = 'stopped' | 'already_stopped' | 'failed' | 'unknown';
+export type OffboardVmOutcome = 'stopped' | 'already_stopped' | 'owner_changed' | 'failed' | 'unknown';
 
 /**
  * Cove's per-user Warpgate role for the person (the one Cove creates for
@@ -14465,6 +14468,10 @@ export type DeleteVmPortErrors = {
      * Too many requests. The external bearer listener allows each source IP (an IPv6 client per /64) a per-second budget per route group, set by `[api.limits.<group>] per_ip` (`[api] rate_limit_per_ip` by default); every caller behind one NAT or proxy shares it. It can also allow each credential a budget of its own (`per_token`). The body is the `ApiError` envelope with `code` `rate_limited`, its `message` saying which budget was spent; wait the `Retry-After` seconds, then resend.
      */
     429: ApiError;
+    /**
+     * Warpgate did not confirm that the port is closed; it stays published.
+     */
+    503: ApiError;
 };
 
 export type DeleteVmPortError = DeleteVmPortErrors[keyof DeleteVmPortErrors];
@@ -14653,6 +14660,10 @@ export type SetVmPrimaryPortErrors = {
 export type SetVmPrimaryPortError = SetVmPrimaryPortErrors[keyof SetVmPrimaryPortErrors];
 
 export type SetVmPrimaryPortResponses = {
+    /**
+     * Primary port switched, and `warnings` says what the caller should know: the old one was public and may still be open at the gateway.
+     */
+    200: SetPortPublicResponse;
     /**
      * Primary port switched.
      */
